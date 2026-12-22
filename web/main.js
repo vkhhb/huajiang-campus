@@ -8,7 +8,7 @@ async function getFile(url,kind='json'){
  return r[kind]();
 }
 const lanes30Promise=getFile('./web/data/lanes30.json').catch(e=>{console.warn(e);return [[],[]]});
-const modelParts=[["campus-1092923f4ed3cb0b.bin", 12582912], ["campus-dc70964292f7aff6.bin", 12582912], ["campus-7c1b4b11c97323f8.bin", 12582912], ["campus-02a374d559988e88.bin", 12582912], ["campus-bdd1fdd322e07934.bin", 12582912], ["campus-7e2504ed5465f849.bin", 12582912], ["campus-c7e563121fcda6ca.bin", 12582912], ["campus-5be436dd048fb824.bin", 12582912], ["campus-1d383937b71a73ff.bin", 12582912], ["campus-6547cfcd45fce6eb.bin", 12582912], ["campus-7a08b867be9d774b.bin", 6283232]];
+const modelParts=[["campus-e1af79f87816b17e.bin", 12582912], ["campus-a30b089195814951.bin", 12582912], ["campus-faa7a7877f308e8a.bin", 12582912], ["campus-1d66ab9ffb7b84f3.bin", 11888616]];
 let partIndex=0;
 async function getPart(name,length){
  for(let i=0;i<3;i++){
@@ -24,16 +24,26 @@ async function getPart(name,length){
   }
  }
 }
+// Keep one request ahead of decompression, in original gzip order.
+const queue=[];
+function prefetch(){
+ while(queue.length<2 && partIndex+queue.length<modelParts.length){
+  const task=getPart(...modelParts[partIndex+queue.length]);
+  task.catch(()=>{});
+  queue.push(task)
+ }
+}
 const campusBytes=new Response(new ReadableStream({
  async pull(controller){
-  const [name,length]=modelParts[partIndex];
-  controller.enqueue(await getPart(name,length));
+  prefetch();
+  controller.enqueue(await queue.shift());
   partIndex++;
+  prefetch();
   const label=document.getElementById('loading');
   if(label)label.textContent='校园模型加载中 '+partIndex+' / '+modelParts.length;
   if(partIndex===modelParts.length)controller.close();
  }
-}).pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+}).pipeThrough(new DecompressionStream('gzip'))).arrayBuffer().then(restore85);
 campusBytes.catch(()=>window.dispatchEvent(new Event('campus-load-error')));
 const [campusMarks,campusNav,streetRoutes,sceneData]=await Promise.all(
  ['marks','nav','routes','site'].map(key=>getFile('./web/data/'+key+'.json'))
@@ -67,7 +77,31 @@ async function decode(){
  const buf=await campusBytes;
  let slice=performance.now();
  const dv=new DataView(buf),len=dv.getUint32(12,true),g=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,20,len)));
- function rawArray(i){const ac=g.accessors[i],v=g.bufferViews[ac.bufferView],C={5121:Uint8Array,5123:Uint16Array,5125:Uint32Array,5126:Float32Array}[ac.componentType];return new C(buf,28+len+v.byteOffset,v.byteLength/C.BYTES_PER_ELEMENT)}
+ function baseArray(i){const ac=g.accessors[i],v=g.bufferViews[ac.bufferView],C={5121:Uint8Array,5123:Uint16Array,5125:Uint32Array,5126:Float32Array}[ac.componentType];return new C(buf,28+len+v.byteOffset,v.byteLength/C.BYTES_PER_ELEMENT)}
+ // Shared data on disk must stay independently editable by the placement routines.
+ const localArrays=new Map(),seenViews=new Set(),originalMeshes=g.meshes;
+ function rawArray(i){return localArrays.get(i)??baseArray(i)}
+ g.meshes=g.nodes.map((node,id)=>{
+  const mesh=originalMeshes[node.mesh],same=new Map();
+  node.mesh=id;
+  function bind(i,key){
+   const label=key+':'+i;
+   if(same.has(label))return same.get(label);
+   const a=g.accessors[i];
+   let result=i;
+   if(seenViews.has(a.bufferView)){
+    result=g.accessors.push(a)-1;
+    localArrays.set(result,baseArray(i).slice());
+   }else seenViews.add(a.bufferView);
+   same.set(label,result);
+   return result;
+  }
+  const inst=node.extensions?.EXT_mesh_gpu_instancing?.attributes;
+  if(inst)for(const k of Object.keys(inst))inst[k]=bind(inst[k],'inst'+k);
+  return {...mesh,primitives:mesh.primitives.map((p,j)=>({...p,indices:bind(p.indices,'index'+j),
+   attributes:Object.fromEntries(Object.entries(p.attributes).map(([k,i])=>[k,bind(i,k)]))}))};
+ });
+
  const textures=[],textureCache=new Map();
  const root=new T.Group();
  repairClassrooms68(g,rawArray);alignGate33(g,rawArray);const extra=southStreetTrees(g,rawArray);function arr(i){return extra.get(i)??rawArray(i)}rootReport=seatTrees(g,arr);lakeStreetTrees(g,arr,extra);plantCanteen56(g,arr,extra);shapeBauhinia(g,arr);climate.frame29=willowFrame29(g,arr);
@@ -1126,6 +1160,15 @@ function waitingForPlayer(a){
 
 function motor(a){
  const profile=carProfile(a),tint=carPaints[(a.id*7+(a.loop?3:0))%carPaints.length];
+ // Keep the actual traffic state, but batch distant bodywork and tyres.
+ if(a!==driving&&actorRoot.position.distanceToSquared(cam.position)>(playing?100:148)**2){
+  const {sx,sy,sz}=profile;
+  part(life.box,tint,0,.55*sy,0,1.86*sx,.67*sy,4.35*sz);
+  part(life.box,0x344656,0,1.12*sy,.11*sz,1.58*sx,.54*sy,2.54*sz);
+  part(life.box,tint,0,1.41*sy,.14*sz,1.57*sx,.09*sy,2.28*sz);
+  for(const z of [-1.35,1.38])part(life.box,0x202329,0,.26*sy,z*sz,1.89*sx,.49*sy,.59*sz);
+  return
+ }
  for(const {mesh,rolling,pivot} of saloonParts){
   if(rolling){
    const w=Math.min(1.09,profile.sy);
@@ -1199,7 +1242,7 @@ function animateTraffic(dt){
   const step=stop?0:dt*a.speed;a.s+=dir*step;a.stride+=step*(car?-3.08:5.97/(.919+.019*(a.id%6)));
   if(a.s>length||a.s<0){if(car)a.s%=length;else{a.dir=-dir;a.s=clamp(a.s,0,length)}}
   if(far||(!car&&!legal(x,y,.12)))continue;
-  if(playing&&!stop&&Math.abs(x-px)+Math.abs(y-py)>14){
+  if(!playing||(!stop&&Math.abs(x-px)+Math.abs(y-py)>14)){
    lodBounds.center.set(x,ground+1,-y);lodBounds.radius=10;
    if(!lodFrustum.intersectsSphere(lodBounds))continue
   }
@@ -1547,7 +1590,7 @@ const walkChunks=[],walkLeaves=[],walkDecor=[];
 // their final vertex buffers. Earlier chunks retained the old ground level.
 function prepareWalkTiles72(){
  // Share the original vertex buffers. Each chunk uses a local index and bounds.
- const tiles=[objects['行道树 · 湖岸 · 山林'],objects['道路与人行道'],objects['山体与校园绿地'],objects['校内景观'],
+ const tiles=[objects['沿街楼宇 · 窗台与窗格'],objects['行道树 · 湖岸 · 山林'],objects['道路与人行道'],objects['山体与校园绿地'],objects['校内景观'],
   ...([...plants.children,...world.children]).filter(o=>o.isMesh&&!o.isInstancedMesh&&/场景细节[.](041|042|177|178|303|571)|街道 · 白色弯臂|行道树 · 湖岸|紫荆 · 花梗|环湖步道|车道标线|人行道与路缘石|亲水步道|校区围墙|排水沟|道路标线/.test(o.name))];
  for(const mesh of new Set(tiles)){
   if(!mesh?.geometry?.index)continue;
@@ -1567,7 +1610,7 @@ function prepareWalkTiles72(){
    chunk.visible=false;chunk.matrixAutoUpdate=false;mesh.add(chunk);parts.push(chunk)
   }
   const limit=mesh.name.includes("花梗")?62:mesh===objects['山体与校园绿地']?590:mesh===objects['行道树 · 湖岸 · 山林']?256:/道路与人行道|车道标线|人行道与路缘石/.test(mesh.name)?305:185;
-  walkChunks.push([mesh,parts,limit])
+  walkChunks.push([mesh,parts,mesh.name==='沿街楼宇 · 窗台与窗格'?550:limit])
  }
 }
 function prepareWalkDetail(){
@@ -1612,10 +1655,11 @@ function prepareWalkDetail(){
  }
 }
 const walkGroups=[],walkTrim=[];
-let walkMode=false;
+let walkMode=null, tileMode86=false;
 const detailEye=new V(Infinity,0,0);
 function updateWalkDetail(){
- if(walkMode!==playing){
+ const walkModeChanged=walkMode!==playing;
+ if(walkModeChanged){
   walkMode=playing;detailEye.x=Infinity;
   cam.layers.enable(1);
   for(const m of walkTrim)m.layers.set(playing?1:0);
@@ -1624,18 +1668,35 @@ function updateWalkDetail(){
   }
   // Let the distant tree meshes carry the canopy beyond the leaf fade.
   leafMaterial.uniforms.leafRange.value.set(playing?82:181,playing?148:374);
-  for(const [mesh,parts] of walkChunks){
-   mesh.geometry.setDrawRange(0,playing?0:Infinity);
-   for(const part of parts)part.visible=playing
-  }
+
   if(!playing){
    for(const o of walkLeaves)o.visible=true;
    for(const [o] of walkDecor)o.visible=true
   }
   study.mirrorTime=life.mirrorTime=0
  }
- if(!playing)return;
+ // Aerial zoom uses the same final surface indices as walking. Only use the
+ // whole map when most cells would be in view anyway.
+ const tiled=playing||controls.getDistance()<(tileMode86?1050:920);
+ if(tiled!==tileMode86&&walkChunks.length){
+  tileMode86=tiled;detailEye.x=Infinity;
+  for(const [mesh,parts] of walkChunks){
+   mesh.geometry.setDrawRange(0,tiled?0:Infinity);
+   for(const part of parts)part.visible=tiled
+  }
+ }
  if(detailEye.distanceToSquared(cam.position)<.25)return;
+ if(climate.roadVolumes)for(const slab of climate.roadVolumes.children){
+  const g=slab.geometry;
+  if(!g.boundingBox)g.computeBoundingBox();
+  // The underside faces down. Keep the side walls and all contact geometry.
+  slab.visible=(slab.name!=='道路实体底面'||cam.position.y<=g.boundingBox.max.y+.2)
+    &&(!playing||g.boundingBox.distanceToPoint(cam.position)<310)
+ }
+ if(!playing){
+  if(tiled&&walkModeChanged)for(const [,parts] of walkChunks)for(const part of parts)part.visible=true;
+  detailEye.copy(cam.position);return
+ }
  detailEye.copy(cam.position);
  for(const [o,d] of walkDecor)o.visible=o.boundingSphere.distanceToPoint(cam.position)<d;
  for(const [,parts,limit] of walkChunks)for(const o of parts)o.visible=o.geometry.boundingBox.distanceToPoint(cam.position)<limit;
@@ -1719,7 +1780,7 @@ function makePost(walk=false){
  return {target,post,ortho,u}
 }
 function renderFinal(){
- if(!study.enabled||!r.capabilities.isWebGL2||cam.position.y>650){r.render(scene,cam);return}
+ if(!study.enabled||!r.capabilities.isWebGL2){r.render(scene,cam);return}
  const lightweight=playing||controls.getDistance()>230;
  const {target,post,ortho,u}=playing?(life.walkFx??=makePost(true)):lightweight?(life.farFx??=makePost(true)):(life.fx??=makePost());
  const sz=study.eyeSize.value;
@@ -2342,11 +2403,11 @@ function setupTrim(){
 const trimEye=new V(Infinity,0,0);
 let trimPlaying=null;
 function walkTrimUpdate(){
- if(trimPlaying===playing&&(!playing||trimEye.distanceToSquared(cam.position)<1))return;
+ if(trimPlaying===playing&&trimEye.distanceToSquared(cam.position)<1)return;
  trimPlaying=playing;trimEye.copy(cam.position);
  for(const {o,g,low,box,dist,fine} of distantTrim){
   const d=box.distanceToPoint(cam.position),limit=dist+(o.geometry===g?9:0);
-  o.geometry=playing&&d>limit?low:g;
+  o.geometry=d>(playing?limit:limit*2.4)?low:g;
   if(fine)o.visible=!playing||d<limit+(hardwareProfile.tier===0?9:16)
  }
 }
@@ -8738,8 +8799,8 @@ function setupPlay(){
 
 function frame(){
  soundFrame78();
- if(atlas.open||kit76.open){requestAnimationFrame(frame);return}
- if(playing){requestAnimationFrame(frame);if(!document.hidden)tick();return}
+ if(document.hidden||atlas.open||kit76.open){requestAnimationFrame(frame);return}
+ if(playing){requestAnimationFrame(frame);tick();return}
  if(flying){let a=Math.min(1,(performance.now()-flying.start)/flying.duration);a=a*a*(3-2*a);cam.position.lerpVectors(flying.from,flying.to,a);controls.target.lerpVectors(flying.origin,flying.target,a);if(a>=1)flying=null;dirty=true}
  controls.update();
  if(cam.position.y<.9){cam.position.y=.9;cam.lookAt(controls.target);dirty=true}
@@ -8767,6 +8828,10 @@ async function start(){
  scene=new T.Scene();cam=new T.PerspectiveCamera(37,1,1,11000);
  r=new T.WebGLRenderer({alpha:true,antialias:true,powerPreference:'high-performance',preserveDrawingBuffer:false,desynchronized:true,stencil:false});r.setPixelRatio(Math.min(devicePixelRatio,1.8));document.body.appendChild(r.domElement);
  hardwareProfile=detectHardware(r);updateSize();window.hardwareCheck=hardwareSummary;
+ if(window.IntersectionObserver)new IntersectionObserver(([entry])=>{
+  screenVisible86=entry.isIntersecting;
+  if(screenVisible86)dirty=true
+ }).observe(r.domElement);
  r.shadowMap.enabled=true;r.shadowMap.type=T.PCFShadowMap;r.shadowMap.autoUpdate=false;
  controls=new OrbitControls(cam,r.domElement);controls.maxPolarAngle=1.696;controls.screenSpacePanning=false;controls.zoomToCursor=true;
  controls.addEventListener('start',()=>{flying=null});controls.addEventListener('change',()=>dirty=true);
@@ -8801,8 +8866,9 @@ async function start(){
  window.navigateTo=go;window.renderCheck=()=>({rootReport,models:world.children.length,playing,draws:r.info.render.calls,triangles:r.info.render.triangles,active});
  await finishes;await loadingPhase('正在准备校园光影…');await initStudy();
  await loadingPhase('正在准备建筑材质…');finishPBR();applySnow();go('十一教俯视',true);$('detail').hidden=true;
- // Only compile visible passes on demand. Avoid two complete scene traversals.
-  if(!$('profileSetup').hidden){
+ await loadingPhase('正在准备航拍和漫游画面…');
+ await e25EnableVisuals();
+ if(!$('profileSetup').hidden){
   await new Promise(ok=>addEventListener('huajiang:profile',ok,{once:true}))
  }
  window.__campusReady=true;window.dispatchEvent(new Event('campus-ready'));frame();$('loading').remove()
@@ -9523,7 +9589,7 @@ setWalkQuality=function(level,save=true){
  e25ApplyRenderQuality();updateSize();if(typeof dirty!=='undefined')dirty=true
 };
 renderFinal=function(){
- if(!study.enabled||!r.capabilities.isWebGL2||cam.position.y>650){r.render(scene,cam);return}
+ if(!study.enabled||!r.capabilities.isWebGL2){r.render(scene,cam);return}
  const lightweight=playing||controls.getDistance()>230;
  const {target,post,ortho,u}=playing?(life.walkFx??=makePost(true)):lightweight?(life.farFx??=makePost(true)):(life.fx??=makePost());
  const sz=study.eyeSize.value;target.setSize(sz.x,sz.y);u.clarity.value=playing?e25QualityProfile().clarity:0;
@@ -9815,15 +9881,34 @@ renderLake=function(){
  const w=Math.max(96,Math.ceil(sz.x*k)),h=Math.max(54,Math.ceil(sz.y*k));
  // 步行时每帧更新镜面相机。旧版0.66 m/约0.15 s缓存会让近岸路面和建筑的
  // 倒影错位成断续块；460像素目标以下镜像绘制成本仍远低于主画面。
- const near=playing&&life.bounds.some(b=>b.distanceToPoint(cam.position)<150);
- const cache=near?0:playing?Math.round(92+q.level*24):overview?Math.round(460+q.level*55):Math.round(250+q.level*35);
+ const cache=playing?0:overview?490:260;
+ // Reproject the previous reflection for short aerial movements only.
+ // Never recycle it across teleports, mode changes or shore-level movement.
+ const now=performance.now();
+ if(overview&&life.mirrorTime&&now-life.mirrorTime<112&&rt.width===w&&rt.height===h&&
+    life.fov===cam.fov&&life.sunMode===study.mode&&Math.abs(life.orientation.dot(cam.quaternion))>.998&&
+    life.eye.distanceToSquared(cam.position)<(controls.getDistance()*.15)**2){
+  life.hasReflection=true;return
+ }
  if(rt.width===w&&rt.height===h&&reuseMirror(life,cache)){life.hasReflection=true;return}
  rt.setSize(w,h);mirror.copy(cam);const planeY=e25LakePlaneY(cam.position);mirror.position.y=2*planeY-cam.position.y;
  const dir=cam.getWorldDirection(new V());dir.y*=-1;mirror.lookAt(mirror.position.clone().add(dir));
  if(playing){mirror.layers.set(0);mirror.far=410;mirror.updateProjectionMatrix()}
  mirror.updateMatrixWorld();life.mirrorVP.value.multiplyMatrices(mirror.projectionMatrix,mirror.matrixWorldInverse);
  const pending=r.shadowMap.needsUpdate,oldPlanes=r.clippingPlanes,leaf=leafMaterial.uniforms.screenY;
- lake.visible=false;r.clippingPlanes=[new T.Plane(new V(0,1,0),-planeY+.012)];r.shadowMap.needsUpdate=false;leaf.value=rt.height;
+ // Clip the reflected scene with the camera's near plane. This keeps the
+ // same shader programs as the main pass when water enters the frustum.
+ const plane=new T.Plane(new V(0,1,0),-planeY+.012).applyMatrix4(mirror.matrixWorldInverse);
+ const v=new T.Vector4(plane.normal.x,plane.normal.y,plane.normal.z,plane.constant);
+ const corner=new T.Vector4(Math.sign(v.x)||1,Math.sign(v.y)||1,1,1).applyMatrix4(mirror.projectionMatrixInverse);
+ const denom=v.dot(corner);
+ if(denom>.0001&&plane.constant<0){
+  v.multiplyScalar(2/denom);
+  const p=mirror.projectionMatrix.elements;
+  p[2]=v.x;p[6]=v.y;p[10]=v.z+1;p[14]=v.w;
+  mirror.projectionMatrixInverse.copy(mirror.projectionMatrix).invert()
+ }else r.clippingPlanes=[new T.Plane(new V(0,1,0),-planeY+.012)];
+ lake.visible=false;r.shadowMap.needsUpdate=false;leaf.value=rt.height;
  try{r.setRenderTarget(rt);r.render(scene,mirror);life.hasReflection=true}
  finally{leaf.value=sz.y;r.setRenderTarget(null);r.clippingPlanes=oldPlanes;lake.visible=true;r.shadowMap.needsUpdate=pending}
 };
@@ -9966,12 +10051,12 @@ function e25ApplyPBRPack(mat,strength=.28,kind='auto'){
 // login view, the tab is hidden, or the canvas rectangle lies outside the
 // display viewport. On resume, reset timing/input so there is no catch-up jump.
 window.__e25ScreenPolicy={active:true,skipped:0};
+let screenVisible86=true;
 function e25ScreenVisible(){
  const overlay=$('profileSetup');
  if(overlay&&!overlay.hidden)return false;
  if(document.hidden||!r?.domElement)return false;
- const b=r.domElement.getBoundingClientRect();
- return b.right>0&&b.bottom>0&&b.left<innerWidth&&b.top<innerHeight&&b.width>0&&b.height>0
+ return screenVisible86
 }
 const e25OldRenderDay=renderDay;
 renderDay=function(){
@@ -10572,32 +10657,35 @@ async function e25EnableVisuals(){
  sunTile='';r.shadowMap.needsUpdate=true;applyClimate();dirty=true;
   window.visualEnhanceAudit=()=>{const q=e25QualityProfile(),leafRendered=foliage.children.reduce((n,p)=>{const full=p.geometry?.userData?.e25LeafFullCount||p.geometry?.attributes?.position?.count||0,draw=p.geometry?.drawRange?.count??Infinity;return n+Math.min(full,draw)},0);const mr=e25BuildingMaterials.map(m=>m.roughness);return {quality:{level:walkQuality,name:q.name,memory:q.memory,note:q.note,pixelRatio:+r.getPixelRatio().toFixed(3),detailScale:+detailScale.toFixed(3),walkScale:+walkScale.toFixed(3),shadow:q.shadow,shadowRadius:q.shadowRadius,snowRatio:q.snow,clarity:q.clarity,world:q.world,lamps:q.lamps,foliageDensity:q.foliage,reflection:q.reflection,roughMul:q.roughMul,roughAdd:q.roughAdd,buildingEnv:q.env},toneMapping:r.toneMapping,exposure:r.toneMappingExposure,environment:scene.environmentIntensity,shadowMap:[light.shadow.mapSize.x,light.shadow.mapSize.y],shadowRadius:light.shadow.radius,reflectionTarget:[life.rt.width,life.rt.height],lakeReflectionEnhanced:e25LakeReflectionEnhanced,buildingMaterials:e25BuildingMaterials.length,buildingRough:mr.length?[+Math.min(...mr).toFixed(3),+Math.max(...mr).toFixed(3)]:[],pbrMaterials:pbr,treeShadowCasters:casters,lampCount:climate.e25LampPool?.length||0,lampPools:climate.e25LampPools?.filter(m=>m.visible).length||0,lampIntensity:climate.e25LampPool?.filter(l=>l.visible && l.intensity>0).map(l=>Math.round(l.intensity))||[],viewDetailMeshes:e25ViewDetails.length,viewDetailsCulled:e25ViewCulled,leafPointsBefore,leafPointsAfter,leafPointsRendered:leafRendered,leafPointsSaved:leafPointsBefore-leafPointsAfter,leafPointScaleBoost,leafTextureBytes,leafRange:leafMaterial?.uniforms?.leafRange?.value.toArray()||[],grassInstancesBefore,grassInstancesAfter,grassScaleBoost,grassRange:linked.filter(x=>/样丛/.test(x.parts[0]?.name||'')).map(x=>x.ranges[0]),willowInstancesBefore,willowInstancesAfter,willowSouthBefore,willowSouthAfter,branchLodsRepaired,branchSpikeTrianglesRemoved,hybridFoliageRule:e25HybridFoliageRule,hybridFoliagePrototypes,hybridTrianglesBefore,hybridTrianglesAfter,hybridTrianglesSaved:hybridTrianglesBefore-hybridTrianglesAfter,hybridOuterTriangles,hybridInnerTriangles,hybridSyntheticMidPrototypes,hybridBytesBefore,hybridBytesAfter,hybridBytesSaved:hybridBytesBefore-hybridBytesAfter,hybridDroppedMidMeshes,hybridFoliageReport,flowerCrownRefill:{...flowerCrownRefill},flowerCrownCenters:flowerCrownCenters.length,bauhiniaCrownTwigs:e25BauhiniaTwigs,fallingPetals:e25FallingPetals?{count:e25FallingPetals.count,visible:e25FallingPetals.points.visible,opacity:+e25FallingPetals.mat.opacity.toFixed(3),blend:+e25PetalBlend.toFixed(3),inside:e25OnZijingRoad(px,py),positionsUpdated:e25FallingPetals.geo.attributes.position.needsUpdate,sample:Array.from(e25FallingPetals.positions.slice(0,9)).map(v=>+v.toFixed(2))}:null,zijingRoad:{newName:!!db.find(d=>d[0]==='紫荆路'),oldName:!!db.find(d=>d[0]==='紫荆花大道'),searched:lookup('紫荆路')?.[0]||'',dom:Array.from(document.querySelectorAll('option')).some(o=>o.textContent==='紫荆路')},riderFleet:e25RiderFleet?{total:e25RiderFleet.total,routes:e25RiderFleet.routes.map(x=>x.name),loaded:e25RiderFleet.loaded,activeRoutes:e25RiderFleet.activeRoutes,loadRadius:e25RiderFleet.loadRadius,inScene:transit.riders.filter(a=>a.root.parent===scene).length}:null,sportsVolumes:{...e25SportsAudit},canteenRepair:{...e25CanteenRepair},canteenTrees:{...e25CanteenTrees},signCleanup:{...e25SignCleanup},shrubSpikeLodsReplaced,shrubInstancesBefore,shrubInstancesAfter,foliagePBRMaterials,treeTexturePack:!!e25TreeMaps,leafAtlasPBR,freedBottomTriangles,freedBottomBytes,rendererMemory:{...r.info.memory},jsHeap:performance.memory?.usedJSHeapSize||0}}
  window.__warmReady=false;
- // Compile the third-person avatar, scene materials and all post pipelines while
- // the login screen is still visible. This removes first-run/shader hitches
- // without adding any work to the interactive frame loop.
- setTimeout(async()=>{
-  const wasVisible=player?.visible;
+ // Compile against the same linear render target used for both camera modes.
+ // Compiling against the canvas would leave all the offscreen variants cold.
+ const prevTarget=r.getRenderTarget();
+ try{
+  if(!scene.fog)scene.fog=new T.FogExp2(0xc5dae8,.001);
+  updateLampLights(controls.target);
+  const posts=[life.walkFx??=makePost(true),life.farFx??=makePost(true),life.fx??=makePost()];
+  r.setRenderTarget(posts[0].target);
+  const ready=r.compileAsync(scene,cam);
+  r.setRenderTarget(prevTarget);
+  await Promise.all([ready,...posts.map(fx=>r.compileAsync(fx.post,fx.ortho))]);
+  // A compile alone does not upload vertex buffers or textures. Prime the
+  // opening zoom footprint once, offscreen, without advancing game time.
+  const probe=cam.clone(),shadow=r.shadowMap.needsUpdate;
+  probe.position.sub(controls.target).setLength(980).add(controls.target);
+  probe.near=6;probe.updateProjectionMatrix();
+  syncLOD();updateWalkDetail();e25UpdateViewDetails();
+  const target=posts[1].target;
   try{
-   if(player)player.visible=true;
-   // Prepare the night-only point-light and snow shader variants in the
-   // background so first switching to 夜景/冬季 does not compile at runtime.
-   updateLampLights(controls.target);
-   for(const l of climate.e25LampPool){l.visible=true;l.intensity=1}
-   for(const m of climate.e25LampPools)m.visible=true;
-   if(climate.snowfall)climate.snowfall.visible=true;
-   await r.compileAsync(scene,cam);
-   const posts=[life.walkFx??=makePost(true),life.farFx??=makePost(true),life.fx??=makePost()];
-   for(const fx of posts)await r.compileAsync(fx.post,fx.ortho)
-  }catch(e){console.warn('background shader warm-up',e)}
-  finally{
-   if(player)player.visible=wasVisible;
-   if(climate.snowfall)climate.snowfall.visible=false;
-   updateLampLights(controls.target);
-   window.__warmReady=true;r.shadowMap.needsUpdate=true;dirty=true
-  }
- },120);
+   r.shadowMap.needsUpdate=false;
+   target.setSize(128,80);r.setRenderTarget(target);r.render(scene,probe)
+  }finally{r.setRenderTarget(prevTarget);r.shadowMap.needsUpdate=shadow}
+ }catch(e){console.warn('shader warm-up',e)}
+ finally{
+  r.setRenderTarget(prevTarget);
+  window.__warmReady=true;r.shadowMap.needsUpdate=true;dirty=true
+ }
 }
-if(window.__campusReady)e25EnableVisuals();else addEventListener('campus-ready',e25EnableVisuals,{once:true});
+
 
 function southStreetTrees(g,arr){
  const gate=g.nodes.find(n=>n.name==='南门 · 入口乔木');
@@ -13061,3 +13149,30 @@ function seatRoads48(){
 // OSM road nodes for the seven extended events, in site.courses order.
 const raceRoutes58=[[[348.373,547.075],[314.933,534.701],[279.218,520.079],[272.532,526.47],[259.714,524.044],[209.67,514.595],[188.324,510.563],[159.043,503.606],[140.002,497.635],[125.079,492.34],[57.525,467.792],[34.316,458.575],[-33.389,508.281],[-40.448,513.831],[-76.757,542.4],[-94.711,531.998],[-108.485,525.817],[-122.663,523.801],[-136.306,523.668],[-152.105,523.535],[-166.625,521.973],[-183.974,518.694],[-197.748,513.731],[-211.251,507.55],[-223.536,500.438],[-234.743,492.107],[-245.013,482.303],[-249.766,476.676],[-254.196,471.425],[-262.292,460.824],[-268.645,449.668],[-273.912,437.992],[-278.231,426.04],[-282.833,403.917],[-283.628,400.118],[-290.113,360.902],[-306.717,361.434]],[[275.956,331.513],[240.995,323.648],[216.658,318.164],[202.682,328.788],[187.307,340.054],[141.24,375.514],[133.124,381.684],[113.58,398.489],[77.553,425.796],[76.385,426.682],[34.316,458.575],[2.688,440.13],[-36.168,414.031],[-94.831,357.313],[-98.476,352.594],[-130.799,310.731],[-144.664,288.609],[-153.253,273.045],[-163.503,251.476],[-251.155,279.935],[-302.427,298.49],[-305.478,299.709],[-295.379,334.05],[-290.113,360.902],[-306.717,361.434],[-321.71,361.977]],[[421.979,377.729],[447.836,335.49],[441.875,332.311],[412.191,316.026],[384.149,322.983],[374.915,325.276],[334.357,332.632],[308.902,333.374],[275.956,331.513],[240.995,323.648],[216.658,318.164],[202.682,328.788],[187.307,340.054],[141.24,375.514],[133.124,381.684],[113.58,398.489],[77.553,425.796],[76.385,426.682],[34.316,458.575],[2.688,440.13],[-36.168,414.031],[-94.831,357.313],[-98.476,352.594],[-130.799,310.731],[-144.664,288.609],[-153.253,273.045],[-163.503,251.476],[-251.155,279.935],[-302.427,298.49],[-305.478,299.709],[-295.379,334.05]],[[187.307,340.054],[202.682,328.788],[216.658,318.164],[240.995,323.648],[275.956,331.513],[308.902,333.374],[334.357,332.632],[374.915,325.276],[384.149,322.983],[412.191,316.026],[441.875,332.311],[447.836,335.49],[470.552,284.488],[484.851,241.85],[496.521,195.456],[504.606,154.601],[508.11,110.534],[492.231,93.563],[471.126,76.957],[444.614,60.551],[417.871,51.035],[394.832,46.482],[393.211,46.161],[365.893,45.275],[338.807,45.973],[338.787,33.854],[338.807,29.234],[339.059,-46.737],[339.089,-56.397],[339.331,-125.699],[406.18,-125.334]],[[600.133,795.372],[572.231,798.463],[570.569,798.441],[569.15,798.219],[568.002,797.798],[567.206,797.189],[566.441,796.28],[565.716,795.184],[564.76,793.378],[552.465,766.437],[528.611,723.81],[506.046,693.235],[471.882,654.552],[433.911,611.658],[409.866,585.061],[394.873,571.812],[380.796,562.628],[348.373,547.075],[314.933,534.701],[279.218,520.079],[272.532,526.47],[259.714,524.044],[209.67,514.595],[188.324,510.563],[159.043,503.606],[140.002,497.635],[125.079,492.34],[57.525,467.792],[34.316,458.575],[-33.389,508.281],[-40.448,513.831],[-76.757,542.4],[-68.863,551.827],[-60.546,562.883],[-55.149,572.82],[-51.222,581.184],[-48.664,590.411],[-46.711,601.389]],[[380.796,562.628],[348.373,547.075],[314.933,534.701],[279.218,520.079],[272.532,526.47],[259.714,524.044],[209.67,514.595],[188.324,510.563],[159.043,503.606],[140.002,497.635],[125.079,492.34],[57.525,467.792],[34.316,458.575],[-33.389,508.281],[-40.448,513.831],[-76.757,542.4],[-68.863,551.827],[-60.546,562.883],[-55.149,572.82],[-51.222,581.184],[-48.664,590.411],[-46.711,601.389],[-46.499,613.11],[-47.748,623.999],[-51.091,639.297],[-54.192,651.915],[-58.23,668.255],[-60.093,683.741],[-60.254,690.056],[-61.221,701.466],[-60.183,713.208],[-58.925,721.738],[-55.954,732.085],[-52.309,743.639],[-48.523,753.576],[-45.422,762.305],[-41.908,769.018],[-38.666,776.806],[-23.683,812.122],[-18.547,820.585],[-6.263,825.692],[14.943,828.639],[22.102,829.58]],[[406.18,-125.334],[339.331,-125.699],[339.089,-56.397],[339.059,-46.737],[338.807,29.234],[338.787,33.854],[338.807,45.973],[326.855,47.789],[287.062,53.86],[273.338,56.585],[261.174,60.185],[214.252,74.066],[190.599,80.369],[159.234,82.131],[130.919,79.572],[103.249,70.388],[94.288,82.33],[85.588,93.806],[78.972,106.136],[74.754,113.957],[72.478,121.966],[71.723,132.302],[73.304,146.802],[75.338,155.055],[77.956,165.657],[81.882,179.216],[89.173,198.558],[103.37,225.864],[124.415,254.644],[136.085,267.794],[152.276,282.405],[170.874,294.835],[175.465,297.504],[216.658,318.164],[222.75,313.556]]];
 
+
+function restore85(buf){
+ const end=buf.byteLength-4, start=end-new DataView(buf).getUint32(end,true);
+ const table=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,start,end-start)));
+ if(new DataView(buf).getUint32(8,true)!==start)throw Error('校园模型长度异常');
+ let tmp=new Uint8Array(0);
+ for(const [offset,length,count,type,mode] of table){
+  const stride=length/count, bytes=new Uint8Array(buf,offset,length);
+  if(tmp.length<length)tmp=new Uint8Array(length);
+  for(let c=0,k=0;c<stride;c++)for(let j=c;j<length;j+=stride)tmp[j]=bytes[k++];
+  bytes.set(tmp.subarray(0,length));
+  if(mode===1)continue;
+  const C=type===5121?Uint8Array:type===5123?Uint16Array:Uint32Array;
+  const a=new C(buf,offset,length/C.BYTES_PER_ELEMENT);
+  if(mode>18){
+   const lag=mode-18;
+   for(let i=lag;i<a.length;i++)a[i]^=a[i-lag];
+  }else if(mode>10){
+   const lag=mode-10;
+   for(let i=0;i<a.length;i++)a[i]=((a[i]>>>1)^-(a[i]&1))+(i<lag?0:a[i-lag]);
+  }else{
+   const lag=mode-2;
+   for(let i=lag;i<a.length;i++)a[i]+=a[i-lag];
+  }
+ }
+ return buf;
+}
