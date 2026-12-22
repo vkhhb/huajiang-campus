@@ -296,3 +296,11 @@ body:not(.playing) #profileChip{bottom:114px}
 #localFileNotice b{font-size:16px}
 #fileHint{color:#43685e}
 #localFileNotice p{margin-bottom:6px}
+
+/* Eight quick actions, with no horizontal carousel on small screens. */
+#nav{overflow:visible;box-sizing:border-box}
+#nav button{white-space:nowrap}
+@media(max-width:900px){
+ #nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:min(96vw,520px);gap:3px;padding:5px}
+ #nav button{padding:9px 0;font-size:clamp(11px,3.5vw,15px);letter-spacing:0}
+}
