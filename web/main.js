@@ -100,6 +100,7 @@ async function loadZone87(zone){
   const raw=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   if(!zone.wanted)return;
   group=await decode(restore85(raw));
+ cut89(group);
   if(group.children.length!==zone.count)throw Error('invalid detail count');
   if(!zone.wanted)return;
   finishMaterials87(group);
@@ -1401,6 +1402,7 @@ function animateTraffic(dt){
   if(car)motor(a);else student(a)
  }
  passengerExchange();
+ students89(dt);
  for(const m of life.batches)upload(m)
 }
 
@@ -4347,6 +4349,8 @@ function trunkObstacle(x,y,r){
  return false
 }
 function clearBody(x,y,h,radius){
+ const e=entry89(x,y);
+ if(e&&!riding&&e.t<=1.2&&radius<=.38)return e.t< -1.19||Math.abs(e.u)<e.d.width-.66;
  const onBridge=deckHeight(x,y)!==undefined;
  const onStreet=y>884&&y<1020&&Math.abs(x)<105&&deckHeight(x,y)!==undefined;
   // Real entrance steps override the coarse navigation raster before walls.
@@ -4983,6 +4987,7 @@ function lobbyPreview(row,x,y,a,level){
  }
 }
 function thresholdHeight(x,y){
+ const q=entry89(x,y);if(q)return rise89(q.d,q.t);
  for(const door of entries){
   if(Math.abs(x-door.x)>6||Math.abs(y-door.y)>6)continue;
   const [u,t]=relative(x,y,door.x,door.y,door.a);
@@ -4995,6 +5000,15 @@ function thresholdHeight(x,y){
 
 function throughDoor(x,y){
  if(riding||linkFloor||resting||hall?.dining||hall&&hall.floor!==1)return;
+ const front=entry89(x,y);
+ if(front&&Math.abs(front.u)<front.d.width-.62){
+  const {d,t}=front;
+  if(!hall&&t>=-.47&&t<=1.2){
+   const back=point89(d,0,-d.end-.15);
+   buildHall(d.row,1);hall.back=[...back,d.a+Math.PI,place];ground=hall.level;return
+  }
+  if(hall?.row===d.row&&t<-.60){clearHall();place=d.name;ground=rise89(d,t);return}
+ }
  for(const door of entries){
   const {x:X,y:Y,a,row}=door;
   if(hall&&hall.row!==row||Math.abs(x-X)>3||Math.abs(y-Y)>3)continue;
@@ -5011,6 +5025,10 @@ function throughDoor(x,y){
  }
 }
 function indoorSpace(x,y){
+ if(hall.floor===1){
+  const q=entry89(x,y);
+  if(q&&hall.row===q.d.row&&q.t>=-.94&&Math.abs(q.u)<q.d.width-(q.t<1?.66:.39))return true
+ }
  if(hall.dining)return diningSpace(x,y,hall);
  if(hall.floor===1)for(const [X,Y,a] of site.doors[hall.row[8]]){
   if(Math.abs(x-X)>2.5||Math.abs(y-Y)>2.5)continue;
@@ -5070,6 +5088,7 @@ function buildHall(row,floor){
  for(let j=0;j<outline.length;j++){
   const [x,y]=outline[j],[X,Y]=outline[(j+1)%outline.length],len=Math.hypot(X-x,Y-y);
   origin((x+X)/2,(y+Y)/2,Math.atan2(y-Y,X-x),level);
+ if(gap89(row,floor,x,y,X,Y,b))continue;
   if(floor===1&&(j+1)%path.length===0){
    for(const s of [-1,1])box(white,s*1.63,1.4,0,.67,2.8,.22);
    box(white,0,3.18,0,len,.82,.23);
@@ -5127,7 +5146,9 @@ function changeFloor(delta){
  if(f<1||f>row[7])return;
  if(floor===1&&!hall.dining){
   const core=site.halls[row[8]];
-  if(hallDistance(px,py,core)>1.4){
+  const front=entry89(px,py);
+  if(front&&front.d.row===row)[px,py]=point89(front.d,0,front.d.reach);
+  else if(hallDistance(px,py,core)>1.4){
    const closest=[core[0],core.at(-1)].sort(([x,y],[X,Y])=>Math.hypot(x-px,y-py)-Math.hypot(X-px,Y-py))[0];
    [px,py]=closest
   }
@@ -5138,6 +5159,11 @@ function useHall(){if(elevated76())return;clearGear76();if(driving)return;
  if(aboard||race)return;
  if(hall){
   const {back}=hall;clearHall();applyLanding(...back);place=back[3];if(back[4])ground=linkFloor=back[4];return
+ }
+ const d=!linkFloor&&!riding&&near89(px,py);
+ if(d){
+  const back=[px,py,yaw,place];applyLanding(...point89(d,0,1.5),d.a);
+  buildHall(d.row,1);hall.back=back;ground=hall.level;pitch=.084;return
  }
  const row=nearHall;if(!row)return;
  if(diningPlans[row[8]])return enterDining(row);
@@ -5165,6 +5191,7 @@ function hallPrompt(){
   if(v<d){d=v;nearHall=row}
  }
  if(linkFloor)nearHall=db.find(q=>q[8]===(relative(px,py,222.48,438.03,linkAngle)[1]<0?'606411550':'606478146'));
+ if(!linkFloor&&!riding)nearHall=near89(px,py)?.row||nearHall;
  $('hallDoor').hidden=!nearHall;
  if(nearHall)$('hallDoor').textContent='进入'+nearHall[0].split(/[（ ·]/)[0]+(diningPlans[nearHall[8]]?'就餐区':'走廊')+'  T'
 }
@@ -5185,6 +5212,201 @@ function initEntryCollision(){
   }
  }
 }
+// School entrances use the local facade tangent (u) and inward distance (t).
+const gates89=[
+ {id:'606411550',name:'第一教学楼',x:163.43,y:397.587,a:.03516,width:1.84,steps:2},
+ {id:'606478153',name:'第三教学楼',x:302.43,y:424.835,a:Math.PI-.00656,width:1.93,steps:1}
+];
+function local89(d,x,y){return relative(x,y,d.x,d.y,d.a)}
+function point89(d,u,t){return fromSite(d.x,d.y,d.a,u,t)}
+function line89(d,A,B,u=0){
+ const [x,y]=local89(d,...A),[X,Y]=local89(d,...B);
+ if(Math.abs(X-x)<1e-6||(u-x)*(u-X)>.0001)return;
+ return y+(Y-y)*(u-x)/(X-x)
+}
+function meet89(d,u){
+ const p=site.halls[d.id];
+ for(let i=1;i<p.length;i++){
+  const t=line89(d,p[i-1],p[i],u);if(t!==undefined)return t
+ }
+ throw Error('走廊交点缺失 '+d.name)
+}
+// Subtract only the ground-floor aperture. Clip crossing faces, interpolating
+// attributes so big wall triangles and the upper storeys are preserved.
+function cut89(root){
+ root.traverse(o=>{
+  const d=gates89.find(q=>o.name===q.name||o.name.startsWith(q.name+' · 立面')||o.name==='窗扇 · '+q.name);
+  if(!d||!o.isMesh||!o.geometry.index)return;
+  const g=o.geometry,p=g.attributes.position,idx=g.index.array;
+  if(g.userData.cut89)return;
+  const row=db.find(r=>r[8]===d.id);
+  d.level=contour(row[1],row[2])+.52;d.row=row;
+  const attrs=Object.values(g.attributes),extra=attrs.map(()=>[]),base=p.count;
+  const verts=new Map(),out=[];
+  function pt(i){
+   if(verts.has(i))return verts.get(i);
+   const [u,t]=local89(d,p.getX(i),-p.getZ(i));
+   const v={i,u,t,h:p.getY(i)-d.level};verts.set(i,v);return v
+  }
+  function cross(a,b,k){
+   const i=base+extra[0].length/attrs[0].itemSize;
+   for(let j=0;j<attrs.length;j++){
+    const att=attrs[j],n=att.itemSize,arr=att.array;
+    for(let l=0;l<n;l++){
+     const A=a.i<base?arr[a.i*n+l]:extra[j][(a.i-base)*n+l];
+     const B=b.i<base?arr[b.i*n+l]:extra[j][(b.i-base)*n+l];
+     const value=A+(B-A)*k;
+     extra[j].push(arr instanceof Float32Array?value:Math.round(value))
+    }
+   }
+   return {i,u:mix(a.u,b.u,k),t:mix(a.t,b.t,k),h:mix(a.h,b.h,k)}
+  }
+  const planes=[v=>v.u+d.width,v=>d.width-v.u,v=>v.t+1.6,v=>1.6-v.t,v=>v.h+.035,v=>3.22-v.h];
+  for(let j=0;j<idx.length;j+=3){
+   const i=idx[j],k=idx[j+1],l=idx[j+2];
+   if([i,k,l].every(v=>p.getY(v)>d.level+3.23)){out.push(i,k,l);continue}
+   let poly=[pt(i),pt(k),pt(l)];
+   if(planes.some(f=>poly.every(v=>f(v)<=0))){out.push(i,k,l);continue}
+   for(const f of planes){
+    if(!poly.length)break;
+    const inside=[],outside=[];
+    let prev=poly.at(-1),m=f(prev);
+    for(const b of poly){
+     const n=f(b);
+     if(m*n<0){const v=cross(prev,b,m/(m-n));inside.push(v);outside.push(v)}
+     if(n>=0)inside.push(b);if(n<=0)outside.push(b);
+     prev=b;m=n
+    }
+    for(let a=2;a<outside.length;a++)out.push(outside[0].i,outside[a-1].i,outside[a].i);
+    poly=inside
+   }
+  }
+  attrs.forEach((att,j)=>{
+   if(!extra[j].length)return;
+   const v=new att.array.constructor(att.array.length+extra[j].length);
+   v.set(att.array);v.set(extra[j],att.array.length);att.array=v;att.count=v.length/att.itemSize
+  });
+  g.setIndex(out);g.userData.cut89=true
+ })
+}
+function entry89(x,y){
+ for(const d of gates89){
+  if(!d.reach||Math.abs(x-d.x)>5||Math.abs(y-d.y)>17)continue;
+  const [u,t]=local89(d,x,y);
+  if(Math.abs(u)<d.width+.42&&t>=-d.end&&t<=d.reach+.3)return {d,u,t}
+ }
+}
+function rise89(d,t){
+ return d.level-d.rise*clamp(Math.ceil((-t-1.49)/.36),0,d.steps)
+}
+function build89(){
+ for(const d of gates89){
+  d.row=db.find(r=>r[8]===d.id);d.level=contour(d.row[1],d.row[2])+.52;
+  d.reach=meet89(d,0);d.end=1.49+.36*d.steps;
+  const [x,y]=point89(d,0,-d.end-.06);
+  d.rise=(d.level-supportedHeight(x,y))/d.steps;
+  const b=batch(new T.BoxGeometry(),104,new T.MeshStandardMaterial({roughness:.78,emissive:0x191919}));
+  b.name=d.name+' · 正门与门厅';
+  const box=(c,...v)=>part(b,c,...v);
+  origin(d.x,d.y,d.a,d.level);
+  const w=d.width,depth=d.reach-1.8,stone=0xddd7cb,trim=0x28414c;
+  box(0xb9b4ae,0,-.117,-(d.reach-1.49)/2,2*w,.23,d.reach+1.49);
+  box(0xe5e1d9,0,3.39,-depth/2,2*w,.15,depth+.4);
+  for(let j=0;j<d.steps;j++){
+   const h=-(j+1)*d.rise;
+   box(0xb5b4b1,0,h-.16,1.49+(j+.5)*.36,2*w+.76,.32,.36)
+  }
+  for(const s of [-1,1]){
+   const l=meet89(d,s*w)-1.97;
+   box(stone,s*(w+.06),1.69,-l/2,.17,3.4,l+.28);
+   box(0x91aeb3,s*(w-.05),.55,-l/2,.052,1.1,l);
+   box(trim,s*(w-.09),.105,-l/2,.048,.21,l);
+   box(trim,s*(w-.09),1.12,-l/2,.048,.055,l);
+   box(0xe7e0d3,s*(w+.145),1.53,.44,.45,3.12,1.18);
+   box(trim,s*(w-.17),1.49,.77,.115,2.95,.22);
+   box(0x607987,s*(w-.23),1.33,.07,.075,2.64,1.27);
+   box(trim,s*(w-.23),1.33,-.59,.095,2.65,.09);
+   box(0xe0cda2,s*(w-.32),1.12,-.43,.05,.62,.055);
+   box(0xb8b8b4,s*(w+.16),-.4,.83,.31,.8,1.34)
+  }
+  for(let j=1;j<depth;j+=2.3)box(0xfff4d4,0,3.24,-j,1.29,.106,.35);
+  box(trim,0,2.86,.75,w*2,.42,.19);
+  box(stone,0,3.19,.29,w*2+.9,.43,1.12);
+  box(0x304956,0,3.08,1.17,w*2+1.55,.18,2.41);
+  box(0x173846,0,3.32,2.27,w*2+1.52,.53,.24);
+  box(0xd5ae69,0,3.03,2.38,w*2+1.55,.055,.065);
+  labelSign(d.name,0,3.33,2.399,2.43,.39,'#fff3cd');
+  finishBankBatch(b);
+  // A lightweight view of the far corridor until the detailed hall loads.
+  const rearTrim=batch(new T.BoxGeometry(),10);
+  const rearZ=-d.reach-1.8;
+  part(rearTrim,0xccdad7,0,.56,rearZ,2*w+1,1.12,.062);
+  part(rearTrim,0x176377,0,1.12,rearZ,2*w+1,.06,.08);
+  part(rearTrim,trim,0,1.98,rearZ,2.72,.54,.096);
+  for(const s of [-1,1]){
+   part(rearTrim,0xf7f5eb,s*1.01,1.98,rearZ+.068,.36,.045,.04);
+   for(const k of [-1,1])part(rearTrim,0xf7f5eb,s*1.115,1.98+k*.063,rearZ+.068,.19,.045,.04,0,0,-s*k*.74)
+  }
+  finishBankBatch(rearTrim);lobbyBatch.add(rearTrim);
+  const wall=new T.Mesh(new T.BoxGeometry(2*w+1,3.68,.18),new T.MeshStandardMaterial({color:0x97aaae,roughness:.83}));
+  const rear=point89(d,0,d.reach+1.94);
+  wall.position.set(rear[0],d.level+1.8,-rear[1]);wall.rotation.y=-d.a;lobbyBatch.add(wall)
+ }
+ scene.add(lobbyBatch)
+}
+// Split only the approaching edge of the hall. The opposite wall stays solid.
+function gap89(row,floor,x,y,X,Y,mesh){
+ const d=gates89.find(q=>q.id===row[8]);
+ if(!d||floor!==1)return false;
+ const [a,t]=local89(d,x,y),[b,T]=local89(d,X,Y);
+ if(Math.abs(a-b)<.001||Math.min(a,b)>d.width||Math.max(a,b)<-d.width)return false;
+ const at=clamp(-a/(b-a),0,1),depth=mix(t,T,at);
+ if(depth<d.reach-3.6||depth>d.reach-.7)return false;
+ const len=Math.hypot(X-x,Y-y),cut=[(-d.width-a)/(b-a),(d.width-a)/(b-a)].sort((a,b)=>a-b);
+ for(const [lo,hi] of [[0,cut[0]],[cut[1],1]]){
+  if(hi-lo<.001)continue;
+  const u=((lo+hi)*.5-.5)*len,width=(hi-lo)*len;
+  part(mesh,0xf3f1e8,u,1.78,-.105,width,3.57,.21);
+  part(mesh,0xcbdbd9,u,.55,.012,width,1.1,.031);
+  part(mesh,0x495762,u,.077,.035,width,.154,.046);
+  part(mesh,0x176377,u,1.137,.03,width,.046,.035)
+ }
+ return true
+}
+
+function near89(x,y){
+ return gates89.find(d=>{
+  const [u,t]=local89(d,x,y);
+  return Math.abs(u)<6&&t>=-11&&t<1
+ })
+}
+function students89(dt){
+ if(!playing||hall&&hall.floor!==1)return;
+ for(const d of gates89){
+  if(!d.reach||Math.hypot(px-d.x,py-d.y)>105||hall&&hall.row!==d.row)continue;
+  const apron=-d.end-.58,leg=d.reach-apron,run=7.4+leg+.6;
+  d.clock=((d.clock||0)+dt*1.28)%(run*4);
+  for(let i=0;i<3;i++){
+   const phase=(d.clock+i*run*4/3)%(4*run),s=phase<2*run?1:-1,r=s>0?phase:4*run-phase;
+   const side=r<run?-1:1,q=side<0?r:2*run-r;
+   const u=side*(.6+Math.max(0,7.4-q)-Math.max(0,q-7.4-leg)),t=apron+clamp(q-7.4,0,leg);
+   const a=d.a+(q<7.4||q>7.4+leg?s*Math.PI/2:s*side>0?Math.PI:0);
+   const [x,y]=point89(d,u,t),h=t< -d.end?supportedHeight(x,y):rise89(d,t);
+   origin(x,y,a,h);actorRoot.scale.setScalar(.76);actorRoot.updateMatrix();
+   part(life.contact,0xffffff,0,.037,0,1.1,1,1.46);
+   student({id:i+3,stride:phase*5.5})
+  }
+ }
+}
+function cameraSpace89(x,y){
+ if(hallDistance(x,y,hall.path)<=1.52)return true;
+ if(hall.floor!==1)return false;
+ const d=gates89.find(g=>g.row===hall.row);
+ if(!d)return false;
+ const [u,t]=local89(d,x,y);
+ return t>=-3.5&&t<=d.reach&&Math.abs(u)<d.width-.31
+}
+
 function initHalls(){
  initEntryCollision();
  lobbyBatch=new T.Group();
@@ -7516,7 +7738,7 @@ const guide77={
  rod:'靠近水面确认装备即可抛竿，咬钩后按 P 收竿。',
  torch:'按 G 开关照明，拖动视角调整光束方向。',
  apc:'W 加速，S 倒车，A / D 转向，空格刹车，停稳按 F 下车。',
- tank:'W / S 前进或倒车，A / D 原地转向，空格刹车，F 下车。',
+ tank:'W / S 行驶，A / D 转向，鼠标转炮塔，G 发射演习弹，空格刹车，F 下车。',
  heli:'空格上升，X 下降，W / S 前后飞行，A / D 转向，G 降落。'
 };
 function category77(index,initial){
@@ -7718,6 +7940,11 @@ function clearGear76(){
  K.tool='';K.shot=0;K.press=null;K.pulse=0;K.thrust=false
 }
 function resetKit76(){
+ if(range88){
+  range88.shot=null;range88.age=Infinity;
+  for(const b of range88.clouds)b.t=Infinity;
+  for(const o of range88.root.children)o.visible=false
+ }
  clearGear76();kit76.flight=kit76.roof=false;kit76.vel.set(0,0,0)
 }
 function select76(id){
@@ -7767,7 +7994,7 @@ function web76(){
   if(hit)break
  }
  if(!hit){announce('面向附近的楼房，瞄准高处再发射');return}
- startAir76();K.anchor=hit.point.clone();K.length=hit.distance;K.tip.position.copy(K.anchor);
+ startAir76();K.reel=0;K.anchor=hit.point.clone();K.length=hit.distance;K.tip.position.copy(K.anchor);
  K.vel.y=Math.max(K.vel.y,6.7);K.vel.x+=3*Math.sin(a);K.vel.z-=3*Math.cos(a);
  K.tip.visible=K.line.visible=true
 }
@@ -7801,19 +8028,26 @@ function fly76(dt,f,s,boost){
   v.x=mix(v.x,cap*dx,k);v.z=mix(v.z,cap*dz,k);
   if(up||down)K.auto=false;
   v.y=mix(v.y,up&&down?0:up?boost?16:9:down||K.auto?-9:0,1-Math.exp(-dt*9))
- }else{
-  v.y-=dt*(K.tool==='web'&&!K.anchor?7.2:12);
-  v.x+=dx*dt*9;v.z+=dz*dt*9;
-  if(K.anchor)K.length=Math.max(3.2,K.length-dt*(up?14:4));
-  v.clampLength(0,34)
  }
- const steps=Math.max(1,Math.ceil(dt*v.length()/.15)),step=dt/steps;
+ const web=!jet&&!drone&&K.tool==='web',n=K.anchor?new V():null;
+ const steps=Math.max(1,Math.ceil(dt*(web?Math.max(120,(v.length()+4)/.15):v.length()/.15))),step=dt/steps;
  for(let i=0;i<steps;i++){
-  if(K.anchor){
-   const n=new V(p.x,p.y+1.15,p.z).sub(K.anchor),d=n.length();n.normalize();
-   if(d>=K.length-.04){
-    const out=v.dot(n);v.addScaledVector(n,-Math.max(0,out+Math.min(16,18*Math.max(0,d-K.length))))
-   }
+  if(!drone&&!jet){
+   v.y-=step*(web&&!K.anchor?7.2:12);
+   v.x+=dx*step*9;v.z+=dz*step*9;v.clampLength(0,34)
+  }
+  // Limit only outward motion. Pay out slack at a wall instead of storing
+  // an ever larger correction and kicking the player vertically on release.
+  if(K.anchor&&step>0){
+   n.set(p.x,p.y+1.15,p.z).sub(K.anchor);
+   const d=n.length();n.normalize();
+   const target=Math.min(up?14:4,Math.max(0,(K.length-3.2)*5));
+   K.reel=mix(K.reel,target,1-Math.exp(-step*10));
+   K.length=Math.max(3.2,K.length-step*K.reel,d-step*(K.reel+.55));
+   const out=v.dot(n),tangent2=Math.max(0,v.lengthSq()-out*out);
+   const limit=(Math.sqrt(Math.max(0,K.length*K.length-tangent2*step*step))-d)/step;
+   if(out>limit)v.addScaledVector(n,limit-out);
+   v.clampLength(0,34)
   }
   if(!collision76(p,v.x*step,0,.17))p.x+=v.x*step;else v.x=0;
   if(!collision76(p,0,v.z*step,.17))p.z+=v.z*step;else v.z=0;
@@ -8089,6 +8323,10 @@ function cue78(kind){
   gain.connect(l.gate);n.start(start);n.stop(start+len+.02)
  }
  if(kind==='horn'){for(const f of [340,429])hit('triangle',f,f,.15,.58);return}
+ if(kind==='impact88'){
+  hit('sine',118,32,.44,.63);hit('noise',3400,185,.56,.56);
+  hit('noise',970,95,.22,.74,.09);hit('noise',4600,700,.08,.24,.18);return
+ }
  if(kind==='round'){hit('sine',156,35,.46,.62);hit('noise',4300,100,.59,.76);hit('noise',1700,300,.19,.25,.21);return}
  if(kind==='step'||kind==='land'){
   const thud=kind==='land';hit('sine',thud?129:183,54,thud?.36:.23,.24);
@@ -8548,7 +8786,7 @@ function deploy77(id){
   if(shore74.cast)finishFish74();
   clearGear76();end32();Object.assign(a,{x,y,h,angle:heading,alt:0,vSpeed:0,land:false,stride:0,power:false,held:0,noExit:false});
   takeCar(a);followDistance=0;drawVehicle77(a,0);
-  mobilityNote(a.mech?'空格跳跃 · 长按飞行 · X 下降 · F 离开':a.heli?'空格升高 · X 下降 · G 自动降落 · F 离开':'W / S 行驶 · A / D 转向 · 空格刹停 · F 离开');return
+  mobilityNote(a.tank?'鼠标转炮塔 · G 发射演习弹 · 空格刹车 · F 下车':a.mech?'空格跳跃 · 长按飞行 · X 下降 · F 离开':a.heli?'空格升高 · X 下降 · G 自动降落 · F 离开':'W / S 行驶 · A / D 转向 · 空格刹停 · F 离开');return
  }
  K.panel.querySelector('.desc p').textContent='附近空间不足，请移到宽阔的路面或草坪再试。'
 }
@@ -8615,9 +8853,250 @@ function heli77(dt,f,s){
 function store77(a){
  a.root.visible=false;
  if(a.light){a.light.intensity=0;a.light=null}
- if(a.round)a.round.visible=false;
- a.cool=0;a.shot=null;if(a.turret)a.turret.rotation.y=0
+ a.cool=0;if(a.turret)a.turret.rotation.y=0
 }
+// Web-only training rounds. All coordinates are Three world coordinates (Y up).
+// Reuse one projectile and two short-lived impact clouds. No lights are added
+// to the campus shader variants, and no per-shot resources go into the scene.
+let range88;
+function effectMap88(cloud){
+ const c=document.createElement('canvas');c.width=c.height=128;
+ const ctx=c.getContext('2d');
+ function puff(x,y,r,alpha){
+  const f=ctx.createRadialGradient(x,y,0,x,y,r);
+  f.addColorStop(0,'rgba(255,255,255,'+alpha+')');
+  f.addColorStop(.45,'rgba(255,255,255,'+(.48*alpha)+')');
+  f.addColorStop(1,'rgba(255,255,255,0)');
+  ctx.fillStyle=f;ctx.fillRect(0,0,128,128)
+ }
+ if(!cloud)puff(64,64,64,1);
+ else{
+  puff(64,64,52,.66);
+  for(let i=0;i<56;i++){
+   const t=i*2.4,d=39*Math.sqrt((i+.5)/56);
+   puff(64+Math.cos(t)*d,64+Math.sin(t)*d,12+((i*17)%13),.32+.28*Math.sin(i)**2)
+  }
+ }
+ const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;return map
+}
+function makeRange88(){
+ const root=new T.Group();root.name='演习弹与命中特效';scene.add(root);
+ const mist=effectMap88(true),glow=effectMap88(false);
+ function sprite(map,hot=false){
+  const m=new T.SpriteMaterial({map,transparent:true,depthWrite:false,
+   blending:hot?T.AdditiveBlending:T.NormalBlending,toneMapped:false});
+  const o=new T.Sprite(m);o.renderOrder=hot?9:7;root.add(o);o.visible=false;return o
+ }
+ function streak(color){
+  const m=new T.MeshBasicMaterial({color,depthWrite:false,toneMapped:false,transparent:true,blending:T.AdditiveBlending});
+  const o=new T.Mesh(new T.CylinderGeometry(.12,.5,1,5),m);
+  o.visible=false;o.renderOrder=10;root.add(o);return o
+ }
+ const shell=new T.Group();root.add(shell);shell.visible=false;
+ function shellPart(g,tint,y){
+  const o=new T.Mesh(g,new T.MeshStandardMaterial({color:tint,metalness:.58,roughness:.45}));
+  shell.add(o);o.position.y=y
+ }
+ shellPart(new T.CylinderGeometry(.081,.082,.29,12),0x545149,-.005);
+ shellPart(new T.ConeGeometry(.081,.16,12),0xb2a27a,.22);
+ shellPart(new T.CylinderGeometry(.087,.087,.046,12),0xc2893d,-.118);
+ const clouds=Array.from({length:2},()=>({
+  t:Infinity,point:new V(),normal:new V(),glow:sprite(glow,true),
+  smoke:Array.from({length:9},()=>({o:sprite(mist),v:new V()})),
+  fire:Array.from({length:7},()=>({o:sprite(mist,true),v:new V()})),
+  sparks:Array.from({length:20},()=>({o:streak(0xffbe53),v:new V()}))
+ }));
+ return {root,shell,clouds,next:0,tail:streak(0xff8a2e),tracer:sprite(glow,true),
+  flash:sprite(glow,true),gas:sprite(mist),shot:null,age:Infinity,up:new V(0,1,0),
+  temp:new V(),delta:new V(),normal:new V(),normalMatrix:new T.Matrix3(),
+  a:new V(),b:new V(),c:new V(),point:new V(),local:new T.Ray(),inv:new T.Matrix4(),localBounds:new T.Box3(),
+  ray:new T.Raycaster(),hits:[],bounds:new T.Box3(),swept:new T.Box3(),
+  surface:new T.Mesh(new T.BufferGeometry(),new T.MeshBasicMaterial({side:T.DoubleSide}))}
+}
+// Broad phase uses the existing roaming tiles, not the large untiled originals.
+// The auxiliary double-sided mesh shares vertex storage and never changes a
+// visible material. Window recesses, sloped roofs and openings remain intact.
+// Large campus meshes span many blocks. Cache only per-block bounds, keyed by
+// geometry so unloading a region also releases its acceleration data.
+const blocks88=new WeakMap();
+function largeHit88(f,g,matrix){
+ const p=g.attributes.position,idx=g.index.array,limit=idx.length,size=192;
+ let blocks=blocks88.get(g);
+ if(!blocks){
+  blocks=[];
+  for(let s=0;s<limit;s+=size){
+   const box=new T.Box3();
+   for(let k=s;k<Math.min(limit,s+size);k++)box.expandByPoint(f.a.fromBufferAttribute(p,idx[k]));
+   blocks.push(box)
+  }
+  blocks88.set(g,blocks)
+ }
+ const ray=f.local.copy(f.ray.ray).applyMatrix4(f.inv.copy(matrix).invert());
+ const box=f.localBounds.copy(f.swept).applyMatrix4(f.inv);
+ let best;
+ for(let i=0;i<blocks.length;i++){
+  if(!box.intersectsBox(blocks[i])||!ray.intersectsBox(blocks[i]))continue;
+  const end=Math.min(limit,(i+1)*size,g.drawRange.start+g.drawRange.count);
+  for(let k=Math.max(i*size,g.drawRange.start);k+2<end;k+=3){
+   const a=f.a.fromBufferAttribute(p,idx[k]),b=f.b.fromBufferAttribute(p,idx[k+1]),c=f.c.fromBufferAttribute(p,idx[k+2]);
+   if(!ray.intersectTriangle(a,b,c,false,f.point))continue;
+   f.point.applyMatrix4(matrix);
+   const distance=f.point.distanceTo(f.ray.ray.origin);
+   if(distance>f.ray.far||distance>=best?.distance)continue;
+   best={distance,point:f.point.clone(),face:{normal:T.Triangle.getNormal(a,b,c,new V())}}
+  }
+ }
+ if(best)f.hits.push(best)
+}
+function trace88(f,from,to){
+ const d=f.delta.subVectors(to,from),len=d.length();
+ if(len<1e-6)return;
+ const cast=f.ray;cast.set(from,d.divideScalar(len));cast.near=0;cast.far=len;
+ const box=f.swept.makeEmpty().expandByPoint(from).expandByPoint(to).expandByScalar(.001);
+ let best;
+ function check(o){
+  if(o.name.startsWith("花江群山")||!o.isMesh||o.isInstancedMesh||o.isSkinnedMesh||!o.geometry.drawRange.count)return;
+  const g=o.geometry;
+  if(!g.boundingBox)g.computeBoundingBox();
+  const bounds=f.bounds.copy(g.boundingBox).applyMatrix4(o.matrixWorld);
+  if(!box.intersectsBox(bounds)||!cast.ray.intersectsBox(bounds))return;
+  const probe=f.surface;probe.geometry=g;probe.matrixWorld.copy(o.matrixWorld);
+  f.hits.length=0;
+  if(g.index?.count>2100)largeHit88(f,g,o.matrixWorld);
+  else probe.raycast(cast,f.hits);
+  for(const hit of f.hits){
+   if(hit.distance>cast.far)continue;
+   cast.far=hit.distance;
+   const n=hit.face.normal.applyNormalMatrix(f.normalMatrix.getNormalMatrix(o.matrixWorld));
+   if(n.dot(d)>0)n.negate();
+   best={point:hit.point,normal:n,name:o.name||o.parent.name}
+  }
+ }
+ world.traverseVisible(check);
+ for(const o of scene.children){
+  if(!o.visible||o===world||o===f.root)continue;
+  if(o.isMesh&&/桥|岗亭|水渠|公园|围墙|楼体|门卫|看台|雕塑|后街|铺装|广场|球场/.test(o.name))check(o)
+ }
+ for(const bus of transit.buses)if(bus.root.visible&&Math.abs(bus.x-to.x)<7&&Math.abs(bus.y+to.z)<7){
+  bus.root.updateWorldMatrix(true,true);bus.root.traverseVisible(check)
+ }
+ f.hits.length=0;f.surface.geometry=null;
+ return best
+}
+function burst88(f,hit){
+ const b=f.clouds[f.next++%f.clouds.length],n=hit.normal;
+ b.point.copy(hit.point);b.normal.copy(n);b.t=0;
+ const tangent=new V().crossVectors(n,Math.abs(n.y)>.85?new V(1,0,0):f.up).normalize();
+ const side=new V().crossVectors(n,tangent);
+ function spread(list,speed){
+  for(let i=0;i<list.length;i++){
+   const a=i*2.4+Math.random()*.5,r=speed*(i===0?0:.24+.76*Math.random());
+   const item=list[i];
+   item.v.copy(n).multiplyScalar(speed*(.19+.71*Math.random()))
+    .addScaledVector(tangent,Math.cos(a)*r).addScaledVector(side,Math.sin(a)*r);
+   item.span=.67+.5*Math.random();
+   if(item.o.isSprite)item.o.material.rotation=a
+  }
+ }
+ spread(b.fire,3.7);spread(b.smoke,1.55);spread(b.sparks,11);
+ b.glow.position.copy(hit.point).addScaledVector(n,.12);b.glow.material.color.setHex(0xffbd58);
+ cue78('impact88');
+ mobilityNote('演习弹命中')
+}
+function animateBurst88(f,b,dt){
+ if(b.t>2.6)return;
+ const t=b.t+=dt,n=b.normal;
+ const place=(o,v,k,y)=>{
+  o.position.copy(b.point).addScaledVector(n,.06).addScaledVector(v,k);o.position.y+=y;
+  const gap=f.temp.subVectors(o.position,b.point).dot(n);
+  if(gap<.045)o.position.addScaledVector(n,.045-gap)
+ };
+ const glow=b.glow;glow.visible=t<.29;
+ if(glow.visible){
+  glow.scale.setScalar(3.6+7*t);glow.material.opacity=.92*(1-t/.29)**2
+ }
+ for(const {o,v,span} of b.fire){
+  const q=t/(.54*span);o.visible=q<1;
+  if(!o.visible)continue;
+  place(o,v,(1-Math.exp(-5*t))*.24,t*t*1.8);
+  o.scale.setScalar((.6+1.9*(1-Math.exp(-13*t)))*span);
+  o.material.color.setRGB(1,.86*(1-q)**3+.068,.39*(1-q)**6+.004);
+  o.material.opacity=Math.min(1,(1-q)*1.9)
+ }
+ for(const {o,v,span} of b.smoke){
+  const q=t/(2.17*span);o.visible=q<1;
+  if(!o.visible)continue;
+  place(o,v,(1-Math.exp(-1.75*t))*.96,t*1.12);
+  o.scale.setScalar((1.16+2.4*Math.sqrt(q))*span);
+  o.material.rotation+=dt*(span-.83);
+  const shade=.052+.19*q;
+  o.material.color.setRGB(shade*1.11,shade,shade*.92);
+  o.material.opacity=.92*Math.min(1,t*6)*(1-q)**1.6
+ }
+ for(const {o,v,span} of b.sparks){
+  const q=t/(.76*span);o.visible=q<1;
+  if(!o.visible)continue;
+  place(o,v,(1-Math.exp(-2.6*t))*.385,-4.9*t*t);
+  f.temp.copy(v).multiplyScalar(Math.exp(-2.6*t));f.temp.y-=9.8*t;
+  o.quaternion.setFromUnitVectors(f.up,f.temp.normalize());
+  o.scale.set(.049,.48*(1-q)+.055,.049);o.material.opacity=1-q*q
+ }
+}
+function fire88(a){
+ const f=range88??=makeRange88();
+ if(f.shot||f.age<1.12)return;
+ a.turret.rotation.y=-orbit;
+ const start=a.turret.localToWorld(new V(0,1.85,0));
+ const tip=a.turret.localToWorld(new V(0,1.85,-3.56));
+ const dir=tip.clone().sub(start).normalize();
+ const hit=trace88(f,start,tip);
+ f.age=0;f.origin=hit?hit.point.clone():tip;
+ f.flash.position.copy(f.origin);f.flash.material.color.setHex(0xffd890);
+ f.gas.material.color.setHex(0xc3b6a4);f.dir=dir;
+ cue78('round');
+ if(hit){burst88(f,hit);return}
+ f.tracer.material.color.setHex(0xffbd53);
+ f.shot={p:tip.clone(),v:dir.clone().multiplyScalar(59),next:new V()};
+ mobilityNote('已发射演习弹')
+}
+function update88(dt){
+ const f=range88;
+ if(!f||(!f.shot&&f.age>2.7&&f.clouds.every(b=>b.t>2.6)))return;
+ f.age+=dt;
+ const t=f.age;
+ f.flash.visible=t<.14;
+ if(f.flash.visible){
+  f.flash.scale.setScalar(2.8-10*t);f.flash.material.opacity=1-t/.14
+ }
+ f.gas.visible=t<.75;
+ if(f.gas.visible){
+  f.gas.position.copy(f.origin).addScaledVector(f.dir,Math.min(.65,t*2));f.gas.position.y+=t*.64;
+  f.gas.scale.setScalar(.52+2.1*t);f.gas.material.opacity=.46*(1-t/.75)
+ }
+ const s=f.shot;
+ if(s){
+  // Sweep through thin geometry, including the last partial frame of flight.
+  s.next.copy(s.p).addScaledVector(s.v,dt);s.next.y-=4.9*dt*dt;
+  s.v.y-=9.8*dt;
+  const hit=trace88(f,s.p,s.next);
+  if(hit||t>3.6){
+   if(hit)burst88(f,hit);
+   f.shot=null;f.shell.visible=f.tail.visible=f.tracer.visible=false
+  }else{
+   const forward=f.temp.copy(s.v).normalize();s.p.copy(s.next);
+   f.shell.visible=f.tail.visible=f.tracer.visible=true;
+   f.shell.position.copy(s.p).addScaledVector(forward,-.3);
+   f.shell.quaternion.setFromUnitVectors(f.up,forward);
+   f.tracer.position.copy(s.p).addScaledVector(forward,-.46);f.tracer.scale.setScalar(.53);
+   const length=Math.min(2.6,t*50);
+   f.tail.quaternion.copy(f.shell.quaternion);f.tail.material.opacity=.72;
+   f.tail.scale.set(.095,length,.095);f.tail.position.copy(f.tracer.position).addScaledVector(forward,-length*.5)
+  }
+ }
+ for(const b of f.clouds)animateBurst88(f,b,dt)
+}
+
+
 function aux77(a,key){
  if(a.heli&&key==='KeyG'){landHeli78(a);return}
  if(a.mech&&key==='KeyG'){a.land=true;return}
@@ -8631,18 +9110,7 @@ function aux77(a,key){
   cue78('horn');
   mobilityNote('装甲车 · 鸣笛');return
  }
- if(a.shot)return;
- if(!a.round){
-  a.round=piece(scene,'ball',0xff9427,0,0,0,.27,.27,.27);
-  a.round.material=new T.MeshBasicMaterial({color:0xffad42})
- }
- const pos=a.round.position;
- a.turret.rotation.y=-orbit;
- const muzzle=a.turret.localToWorld(new V(0,1.85,-3.78));
- pos.copy(muzzle);
- const angle=yaw+orbit;
- cue78('round');a.round.visible=true;a.shot={angle,age:0};
- mobilityNote('已发射演习弹')
+ fire88(a)
 }
 function special77(a,dt){
  const angle=yaw+(a.tank?orbit:0);
@@ -8652,18 +9120,6 @@ function special77(a,dt){
   a.light.target.position.set(px+Math.sin(angle)*13,ground-(a.heli?12:.55),-py-Math.cos(angle)*13)
  }
  if(a.turret)a.turret.rotation.y=-orbit;
- if(!a.shot)return;
- const s=a.shot,p=a.round.position;s.age+=dt;
- if(s.hit){
-  a.round.scale.setScalar(.25+s.hit*3);s.hit+=dt;
-  if(s.hit>.24){a.shot=null;a.round.visible=false;a.round.scale.setScalar(.27)}
-  return
- }
- const steps=Math.max(1,Math.ceil(dt*90));
- for(let j=0;j<steps;j++){
-  p.x+=Math.sin(s.angle)*dt*23/steps;p.z-=Math.cos(s.angle)*dt*23/steps;p.y+=(3-10*s.age)*dt/steps;
-  if(p.y<=Math.max(supportedHeight(p.x,-p.z),top76(p.x,-p.z))||s.age>2){s.hit=.01;break}
- }
 }
 function mechModel77(){
  const root=group(scene),armor=0xfba632,c=0x294054,steel=0x607886,lit=0x76e4ea;
@@ -8752,7 +9208,7 @@ function mech77(dt,f,s){
 }
 
 function tick(){paceWalk(performance.now());if(!driving&&!elevated76()){chatFrame();if(!aboard)sitFrame()}
- let now=performance.now(),dt=motionTime(now-last);last=now;
+ let now=performance.now(),dt=motionTime(now-last);last=now;update88(dt);
  if(aboard){end32();shuttleView(dt);return}
  const key=(...k)=>k.some(v=>keys[v])?1:0;
  let forward=clamp(key('KeyW','ArrowUp')-key('KeyS','ArrowDown')-stick.y,-1,1);
@@ -8788,7 +9244,9 @@ function tick(){paceWalk(performance.now());if(!driving&&!elevated76()){chatFram
  shoreStep74(dt);player.position.set(px,ground,-py);player.rotation.y=-bodyHeading;pose(dt,turn);poseImpact();
  }
  updatePlay32(dt);
- if(!Number.isFinite(viewFloor)||Math.abs(viewFloor-ground)>1)viewFloor=ground;else viewFloor=mix(viewFloor,ground,1-Math.exp(-dt*16));
+ if(gear.tool==='web'&&(gear.flight||gear.roof||landingTime>0)&&Math.abs(viewFloor-ground)<8)
+  viewFloor=mix(viewFloor,ground,1-Math.exp(-dt*26));
+ else if(!Number.isFinite(viewFloor)||Math.abs(viewFloor-ground)>1)viewFloor=ground;else viewFloor=mix(viewFloor,ground,1-Math.exp(-dt*16));
  let dir=yaw+orbit+(first?0:hitView*.75),at=driving?.sport?(first?(driving.formula?.86:1.08):.76):driving?.custom77?(first?(driving.mech?1.8:driving.heli?1.06:1.37):.95)*garageScale78:driving?(first?1.39:1.08):resting?(first?1.08:.77):first?(riding?1.11:1.23):.9,focusP=new V(px,viewFloor+at-(fallen?(first?.78:.38)*fallBlend(fallen):0)+air*(first?1:.77),-py);
  const tilt=pivotRig.rotation.x;
  if(first&&riding){
@@ -8801,7 +9259,7 @@ function tick(){paceWalk(performance.now());if(!driving&&!elevated76()){chatFram
  if(first){cam.position.copy(focusP).addScaledVector(aim,riding?-.104:.124);cam.lookAt(cam.position.clone().add(aim))}
  else{
   let len=hall?2.79:(dist+(driving?.heli?6:driving?3:riding?.64:0))*(driving?.custom77&&!driving.sport?garageScale78:1);
-  for(let d=.52;d<len;d+=.23)if(elevated76()){break}else if(driving?.heli||driving?.mech){break}else if(hall||linkFloor){if(hall?(hall.dining?!diningSpace(px-aim.x*d,py+aim.z*d,hall,true):hallDistance(px-aim.x*d,py+aim.z*d,hall.path)>1.52):!onLink(px-aim.x*d,py+aim.z*d)){len=Math.max(.39,d-.24);break}}else if(!pixel(px-aim.x*d,py+aim.z*d)){
+  for(let d=.52;d<len;d+=.23)if(elevated76()){break}else if(driving?.heli||driving?.mech){break}else if(hall||linkFloor){if(hall?(hall.dining?!diningSpace(px-aim.x*d,py+aim.z*d,hall,true):!cameraSpace89(px-aim.x*d,py+aim.z*d)):!onLink(px-aim.x*d,py+aim.z*d)){len=Math.max(.39,d-.24);break}}else if(!pixel(px-aim.x*d,py+aim.z*d)){
    let xx=px-aim.x*d,yy=py+aim.z*d;
    if(yy>884&&yy<1020&&Math.abs(xx)<105&&deckHeight(xx,yy)!==undefined&&clearBody(xx,yy,supportedHeight(xx,yy),.15))continue;
    if(bankAt(xx,yy)>=0&&!pixel(xx+.34,yy)&&!pixel(xx-.34,yy)&&!pixel(xx,yy+.34)&&!pixel(xx,yy-.34)){len=Math.max(1.24,d-.26);break}
@@ -9012,7 +9470,8 @@ async function start(){
  $('loading').textContent='正在载入花江校区-3D版…';
  makeAvatar();characterCards();
  addEventListener('huajiang:profile',e=>applyAvatarProfile(e.detail||readProfile()));
- const finishes=loadFinishes();await new Promise(ok=>setTimeout(ok,60));world=await decode();rebuildStreets33();world.traverse(o=>{o.updateMatrix();o.matrixAutoUpdate=false});await loadingPhase('正在布置校园道路和植被…');scene.add(world,plants);objects['行道树 · 湖岸 · 山林']=plants;landscape();
+ const finishes=loadFinishes();await new Promise(ok=>setTimeout(ok,60));world=await decode();
+ cut89(world);rebuildStreets33();world.traverse(o=>{o.updateMatrix();o.matrixAutoUpdate=false});await loadingPhase('正在布置校园道路和植被…');scene.add(world,plants);objects['行道树 · 湖岸 · 山林']=plants;landscape();
  setupPlay();
  const quick=['全校','十一教俯视','图书馆','紫荆路','中央食堂','北门后街','南门'];
  for(const n of quick)btn(n,()=>go(n),$('nav'));
@@ -9043,6 +9502,7 @@ async function start(){
  let hit=ray.intersectObjects(clickable,false)[0],d=hit?lookup(hit.object.name):null;select(d);note(d);$('tips').hidden=true});
  window.navigateTo=go;window.renderCheck=()=>({rootReport,models:world.children.length,playing,draws:r.info.render.calls,triangles:r.info.render.triangles,active});
  await finishes;await loadingPhase('正在准备校园光影…');await initStudy();
+ build89();
  await loadingPhase('正在准备建筑材质…');finishPBR();applySnow();go('十一教俯视',true);$('detail').hidden=true;
  await loadingPhase('正在准备航拍和漫游画面…');
  await e25EnableVisuals();
