@@ -364,20 +364,20 @@ function updateSize(){
 function note(d){
  let el=$('detail');el.hidden=!d;
  if(!d)return;
- let [name,x,y,h,w,cat,source,lv]=d;
- let v=cat?'<small>'+cat+'　·　'+source+'</small><div>外接长约 '+w+' m　 ·　采用 '+lv+' 层<br>模型最高点约 '+h+' m　<em>高度估算</em><br>形心　东 '+x+' m　北 '+y+' m</div>':'<small>景观定位 · 参考位置</small>';
+ const name=d[0],cat=d[5];
+ let v='<small style="display:block">'+(cat||'校园景观')+'</small>';
  if(diningPlans[d[8]])v+='<small>'+(d[8]==='606915477'?'小食堂 · ':'')+'打饭窗口和就餐区按建筑轮廓模拟。</small>';
- if(name.includes('主席台'))v='<small>花江运动区 · 田径场西侧</small><div>两侧为无座椅的阶梯看台<br>看台总长约 146.5 m<br>顶棚最高点约 '+h+' m　<em>高度估算</em></div>';
+ if(name.includes('主席台'))v='<small>花江运动区 · 田径场西侧</small><div>两侧为无座椅的阶梯看台</div>';
  if(places.has(name))v='<small>位置与尺寸按现有资料估算。</small><div>'+(name.endsWith('长椅')?'按 G 进入，靠近长椅按 R 坐下，再按 R 起身。':name.endsWith('台阶')?'面向 21、22 栋，左侧台阶，右侧坡道。':'按 G 进入校园。')+'</div>';
  if(name==='图书馆')v+='<small>正门保留台阶，按 G 后按住 W 即可进入一楼。</small>';
  if(name==='图书馆一楼')v='<small>中庭与玻璃幕墙参考照片，阅览区布局为估算。按 G 即可在一楼活动。</small>';
- if(name=='紫荆路')v='<small>紫荆路 · 球类馆至润苑路口<br>按红圈对应底图约 553 米，花期场景为示意。</small>';
+ if(name=='紫荆路')v='<small>紫荆路 · 球类馆至润苑路口<br>花期场景为示意。</small>';
  if(name.endsWith('区宿舍'))v='<small>按照片区分宿舍外观，分区与楼号对应为估算。</small>';
  if(name=='孔子雕像')v='<small>图书馆前 · 正德广场中轴<br>依据照片塑形，高度与基座尺寸为估算。</small>';
- if(name=='花江桥')v='<small>花江路 · 地图桥段约 74 m<br>主拱、侧拱、桥面高程及引坡按照片估算。</small>';
+ if(name=='花江桥')v='<small>花江路 · 花江桥<br>主拱、侧拱、桥面高程及引坡按照片估算。</small>';
  if(name=='花江步道')v='<small>花江西岸 · 步道走向和树木位置按照片估算。</small>';
  if(name=='南门')v='<small>花江校区正门 · 迎宾路南端<br>校名石、花坛与门岗按照片建模，尺寸估算。</small>';
- if(name.includes('中央食堂'))v+='<small>按照片估算为 3 层。中柱两侧均可直穿。</small>';
+ if(name.includes('中央食堂'))v+='<small>中柱两侧均可直穿。</small>';
  if(name=='花江慧谷')v='<small>红亮学生活动中心西南侧 · 四创楼群<br>楼栋对应关系和连廊位置按航拍估算。</small>';
  if(name=='图书馆东门花园')v='<small>图书馆东门至相思湖 · 绿篱与花亭位置按俯视图估算。</small>';
  if(name.includes('通道'))v='<small>怡园餐厅 · 面向正门<br>按 G 进入，按住 W 直行穿过食堂。</small>';
@@ -4950,7 +4950,7 @@ function buildDining(row,floor){
  lamps.castShadow=false;
  hall={row,level,floor,dining:plan,tables,meshes:scene.children.slice(start)};
  place=row[0]+' · '+floor+'楼就餐区';
- $('currentFloor').textContent=floor+' / '+row[7]+' 层';
+ $('currentFloor').textContent=floor+' 层';
  $('floorUp').disabled=floor>=row[7];$('floorDown').disabled=floor<=1;$('storeys').hidden=false
 }
 
@@ -5135,7 +5135,7 @@ function buildHall(row,floor){
  finishBankBatch(b);finishBankBatch(panes);
  lobbyBatch.visible=false;hall={row,path,level,floor,meshes:scene.children.slice(start)};
  place=row[0]+' · '+floor+'楼走廊';
- $('currentFloor').textContent=floor+' / '+row[7]+' 层';
+ $('currentFloor').textContent=floor+' 层';
  $('floorUp').disabled=floor===row[7];$('floorDown').disabled=floor===1;
  $('storeys').hidden=false
 }
@@ -8066,7 +8066,7 @@ function fly76(dt,f,s,boost){
   drone.rotation.y=-a;for(const rotor of K.fans)rotor.rotation.y+=dt*41;
   const aim=new V(Math.sin(a)*Math.cos(pitch),-Math.sin(pitch),-Math.cos(a)*Math.cos(pitch));
   cam.position.copy(p).addScaledVector(aim,-2.7);cam.position.y=Math.max(cam.position.y,p.y+.18);
-  cam.lookAt(p.clone().addScaledVector(aim,4));$('velocity').textContent='遥控无人机 · 高度 '+p.y.toFixed(1)+' m';
+  cam.lookAt(p.clone().addScaledVector(aim,4));$('velocity').textContent='遥控无人机';
   renderDay();return
  }
  px=p.x;py=-p.z;ground=p.y;bodyHeading=a;
@@ -9276,7 +9276,7 @@ function tick(){paceWalk(performance.now());if(!driving&&!elevated76()){chatFram
  gearFrame76(dt);
  if(now-lastRadar>95){drawRadar();if(!driving&&!elevated76())hallPrompt();mobilityHud();lastRadar=now}
  if(elevated76())for(const id of ['hallDoor','sit','mobility','challenge'])$(id).hidden=true;
- const status=gear.flight?(gear.anchor?'蛛丝摆荡':gear.tool==='jet'?'喷气飞行':'滑翔下降')+' · '+ground.toFixed(1)+' m':gear.roof?'屋顶 · '+ground.toFixed(1)+' m':shore74.wet?'游泳 · '+(Math.abs(speed)*3.6).toFixed(1)+' km/h':driving?carProfile(driving).name+' · '+(speed<-.02?'倒车 ':'')+(Math.abs(speed)*3.6).toFixed(1)+' km/h':resting?(hall?.dining?'就餐区 · R 起身':'休息中 · R 起身'):(riding?(pedalling?'共享自行车':'共享电动车'):sprint?'跑步':'步行')+'  ·  '+(Math.abs(speed)*3.6).toFixed(1)+' km/h';
+ const status=gear.flight?(gear.anchor?'蛛丝摆荡':gear.tool==='jet'?'喷气飞行':'滑翔下降'):gear.roof?'屋顶':shore74.wet?'游泳 · '+(Math.abs(speed)*3.6).toFixed(1)+' km/h':driving?carProfile(driving).name+' · '+(speed<-.02?'倒车 ':'')+(Math.abs(speed)*3.6).toFixed(1)+' km/h':resting?(hall?.dining?'就餐区 · R 起身':'休息中 · R 起身'):(riding?(pedalling?'共享自行车':'共享电动车'):sprint?'跑步':'步行')+'  ·  '+(Math.abs(speed)*3.6).toFixed(1)+' km/h';
  const label=fallen?(fallen.t<1.55?'被车辆撞倒':'正在起身'):obstacle?'前方受阻，请转向':place;
  if($('velocity').textContent!==status)$('velocity').textContent=status;
  if($('where').textContent!==label)$('where').textContent=label;

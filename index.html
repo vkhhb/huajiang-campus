@@ -1,6 +1,6 @@
 <!DOCTYPE html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>花江校区-3D版</title>
 <link rel="preload" as="image" href="./web/textures/campus-flight.jpg">
-<link rel="stylesheet" href="./web/style.css?v=2d71262f49a4">
+<link rel="stylesheet" href="./web/style.css?v=a2b4b17ce283">
 
 <main id="profileSetup" class="profile-setup" aria-labelledby="profileTitle">
  <div class="profile-aurora"></div><i class="profile-orb o1"></i><i class="profile-orb o2"></i><i class="profile-orb o3"></i><i class="profile-orb o4"></i>
@@ -76,15 +76,19 @@
 <div id="tog"><button id="comp" title="正北朝上"><span id="north">▲</span>北</button><button class="zoom" id="plus">＋</button><button class="zoom" id="minus">−</button><button id="labels" class="on">地标</button><button id="trees" class="on">树木</button><button id="over">俯视</button><button id="mapTop" title="地图传送 M">传送</button><button id="about">说明</button></div>
 <div id="nav"><button id="enter">▶ 进入校园</button></div>
 <div id="detail" hidden></div>
-<div id="tips" hidden><button onclick="this.parentNode.hidden=true">✕</button><b>浏览与精度说明</b>
-<small>左键旋转，右键平移，滚轮缩放。点击楼栋或搜索名称可查看尺寸与楼层依据。触屏支持双指操作。按 M 在全校地图点选传送，漫游时也可直接点击小地图。<br>模型采用米制，楼高均为估算。树木、岸线、材质及人车路线均为模拟。点击上方光照按钮切换时段。地形经简化，不能用于测绘或施工。<br>© OpenStreetMap contributors · ODbL 1.0<br>Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.</small></div>
+<div id="tips" hidden style="max-height:calc(100dvh - 155px);overflow-y:auto;overscroll-behavior:contain;line-height:1.55"><button onclick="this.parentNode.hidden=true">✕</button><b>浏览说明</b>
+<small>左键旋转，右键平移，滚轮缩放。点击楼栋或搜索名称可查看地点信息。触屏支持双指操作。按 M 在全校地图点选传送，漫游时也可直接点击小地图。<br>点击上方光照按钮切换时段。</small>
+<b style="margin-top:12px">免责声明</b>
+<small>本项目为非官方校园模拟体验，仅供学习、交流和娱乐。场景与实际情况可能有差异，请勿用于现实导航、测绘、施工或安全决策。通行请以学校公告和现场指引为准。</small>
+<p style="margin:8px 0;font-size:13px">原创内容可免费用于非商业学习、修改和分享，无需标注原作者姓名。第三方内容适用各自许可。<br><a href="./LICENSE.txt" target="_blank" rel="noopener" style="color:#006357">查看完整许可与免责声明 ↗</a></p>
+<small><br>© OpenStreetMap contributors · ODbL 1.0<br>Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.</small></div>
 <div id="search"><input type="search" id="find" placeholder="搜索楼栋、湖泊或场地" autocomplete="off"><div id="res"></div></div>
 <div id="hud">
 <div id="panel"><b id="where">花江校区-3D版</b><small id="velocity">步行</small></div><canvas width="240" height="240" id="radar" title="点小地图直接传送，按 M 打开全图"></canvas>
 <button id="mapButton">全图传送 M</button><div id="joy"><div id="knob"></div></div>
 <button id="mobility" hidden></button><div id="actions"><button id="challenge" hidden>邀约竞速 J</button><button id="switch">第一人称 V</button><button id="ride">电动车 F</button><button id="bike">单车 B</button><button id="action">跳跃 · 空格</button><button id="run">跑步</button><button id="exit">返回全校</button></div>
 <div id="help"><b id="motionHint">WASD 移动</b>　<span id="runHint"><b>Shift</b> 跑步</span>　<b>空格</b> <span id="spaceHint">跳跃</span>　<b>M</b> 地图传送　<b>Esc</b> 退出</div>
-</div><div id="foot">拖动旋转 · 右键平移 · 滚轮缩放 · 楼高估算 &nbsp; | &nbsp; © OpenStreetMap contributors</div>
+</div><div id="foot">拖动旋转 · 右键平移 · 滚轮缩放 &nbsp; | &nbsp; © OpenStreetMap contributors</div>
 <dialog id="atlas" aria-labelledby="atlasTitle">
 <header><b id="atlasTitle">花江校区-3D版 · 地图传送</b><button id="mapClose">关闭 ✕</button></header>
 <div id="sheet"><canvas id="mapImage" width="1800" height="1800" aria-label="花江校区-3D版全图，点击地面传送"></canvas><span id="you" hidden></span></div>
@@ -103,7 +107,7 @@
  function loadCampus(){
 
   if(loaded)return;loaded=true;
-  const script=document.createElement('script');script.type='module';script.src='./web/main.js?v=2d71262f49a4';script.dataset.campus='1';
+  const script=document.createElement('script');script.type='module';script.src='./web/main.js?v=a2b4b17ce283';script.dataset.campus='1';
   function failed(){
    const msg='加载未完成，请检查网络及 WebGL 2 支持，刷新后重试。';
    init.textContent=msg;
