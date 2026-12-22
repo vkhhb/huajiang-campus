@@ -1,0 +1,145 @@
+<!DOCTYPE html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>花江校区-3D版</title>
+<link rel="preload" as="image" href="./web/textures/campus-flight.jpg">
+<link rel="stylesheet" href="./web/style.css">
+
+<main id="profileSetup" class="profile-setup" aria-labelledby="profileTitle">
+ <div class="profile-aurora"></div><i class="profile-orb o1"></i><i class="profile-orb o2"></i><i class="profile-orb o3"></i><i class="profile-orb o4"></i>
+ <div class="profile-shell">
+  <div class="profile-stage">
+   <span class="profile-kicker">GUET  /  花江校区 · 公开测试</span>
+   <h2 id="profileTitle">选择你的校园化身</h2>
+   <p>选好角色，取个昵称，出发逛花江。</p>
+   <div class="avatar-viewport" id="avatarPreview" data-avatar="boy">
+    <div class="avatar-orbit"></div><div class="avatar-glow"></div>
+   </div>
+   <div class="stage-caption"><i></i><span id="avatarCaption">男生 · 清爽校园风</span></div>
+  </div>
+  <form class="profile-form" id="profileForm" autocomplete="off">
+   <header><div><span>花江校区-3D版</span><b>人物与昵称设置</b></div><em>本机记忆</em></header>
+   <div class="profile-label">选择人物</div>
+   <div class="avatar-options" id="avatarOptions">
+    <button type="button" data-avatar="boy" aria-pressed="true"><span class="swatch boy"><i></i></span><b>男生</b><small>清爽校园风</small></button>
+    <button type="button" data-avatar="girl" aria-pressed="false"><span class="swatch girl"><i></i></span><b>女生</b><small>明快莓果风</small></button>
+    <button type="button" data-avatar="milkfrog" aria-pressed="false"><span class="swatch milkfrog"><i></i></span><b>奶蛙</b><small>奶油黄</small></button>
+   </div>
+   <label class="profile-label" for="profileName">设计昵称</label>
+   <div class="profile-name"><input id="profileName" name="profileName" maxlength="16" placeholder="输入你的昵称" value="花江同学"><button type="button" id="profileRandom">换一个</button></div>
+   <div class="profile-init" id="profileInit" role="status"><i></i><span>初始化信息：选择人物并填写昵称</span></div>
+   <button class="profile-start" id="profileStart" type="submit"><span>进入校园总览</span><b>→</b></button>
+   <small class="profile-note">首次加载约 139 MiB，建议使用 Wi-Fi。角色信息仅保存在当前浏览器，不会上传；在校园地图中可点击“已初始化”信息条返回本界面修改。</small>
+  </form>
+ </div>
+</main>
+
+<button id="walkSky" aria-controls="weatherBox">环境 K</button>
+<section id="weatherBox" aria-label="天气、时间与四季" hidden>
+ <header><strong>天气与时间</strong><button id="skyClose" aria-label="收起环境设置">×</button></header>
+ <div class="subhead timeRow"><label for="skyClock">校园时刻</label><output id="skyHour" for="skyClock"></output></div>
+ <input type="range" id="skyClock" min="0" max="1439" step="1" value="540">
+ <div class="pick" id="skyPresets"></div>
+ <div class="subhead">天气</div><div class="pick" id="skyTypes"></div>
+ <div class="subhead">季节</div><div class="pick" id="skySeasons"></div>
+ <div class="subhead">漫游画质</div><div class="pick" id="walkQuality" style="grid-template-columns:repeat(5,1fr)"></div><small id="qualityHint" class="quality-hint">低内存 · 正在读取画质配置…</small>
+ <footer><label><input type="checkbox" id="skyCycle"> 自动昼夜循环</label><button id="skyReset">恢复默认</button></footer>
+</section>
+
+<button id="hallDoor" hidden></button><div id="storeys" hidden><button id="floorDown">下楼</button><span id="currentFloor"></span><button id="floorUp">上楼</button><button id="hallExit">离开 T</button></div>
+<div id="study" aria-label="花江校区-3D版场景与光照">
+ <button id="sunmode" title="天气、时间和四季 K" aria-controls="weatherBox">天气与时间</button><button id="libFront">图书馆</button><button id="acad">文科楼湖畔</button><button id="bank">湖边长椅</button><button id="gate">岗亭</button><button id="grade">台阶</button><button id="libRiver">花江桥</button><button id="libLake">湖面</button><button id="libRoad">人车</button>
+ <select id="extras" aria-label="更多场景"><option value="">更多场景</option>
+ <optgroup label="建筑与草坪"><option>科技楼大草坪</option><option>草坪长椅</option><option>校徽与花字</option><option>科技楼草坪侧</option><option>图书馆屋顶</option><option>十一教俯视</option><option>花江主席台</option></optgroup>
+ <optgroup label="湖岸"><option>相思湖荷岸</option><option>思援湖环道</option><option>相思湖叠石</option></optgroup>
+ <optgroup label="食堂内景"><option value="怡园餐厅就餐区">怡园餐厅（中央食堂）</option><option value="馨园餐厅就餐区">馨园餐厅（小食堂）</option><option value="沁园餐厅就餐区">沁园餐厅</option><option value="仲园餐厅就餐区">仲园餐厅</option><option value="雅园餐厅就餐区">雅园餐厅</option></optgroup>
+ <optgroup label="校园交通"><option>共享停车区</option><option>校园摆渡站</option><option>骑行邀约</option></optgroup>
+ <optgroup label="校园街景"><option>商业街</option><option>商业街航拍</option><option>正南门布局</option></optgroup>
+ <optgroup label="教学建筑"><option>一教入口</option><option>三教入口</option><option>智慧谷入口</option><option>第一教学楼</option><option>第二教学楼</option><option>一二教全景</option><option>教学区航拍</option><option>文科楼拱廊</option><option>图书馆西侧</option><option>智慧谷全景</option><option>人工智能学院</option><option>电子工程与自动化学院</option><option>光电工程学院</option></optgroup>
+ <optgroup label="连廊与楼栋"><option>一二教连廊</option><option>一二教连廊二层</option><option>一二教连廊三层</option><option>第五教学楼</option><option>第六教学楼</option><option>第十七教学楼</option><option>会议中心</option><option>文科楼南侧</option><option>文科楼北侧</option><option>文科楼南廊</option><option>文科楼北廊</option><option>怡园餐厅正面</option><option>食堂背面</option><option>活动中心正面</option><option>活动中心塔楼面</option></optgroup>
+ <optgroup label="滨水漫游"><option>思援湖亭</option><option>花江步道南段</option><option>花江步道</option><option>花江步道北段</option><option>相思湖柳岸</option><option>相思湖花亭</option><option>湖心岛与曲桥</option><option>湖心岛景石</option></optgroup>
+ <optgroup label="建筑细节"><option>食堂楼梯</option><option>慧谷楼群</option><option>第十三教学楼</option><option>第十四教学楼</option><option>机电楼</option><option>活动中心前亭</option><option>相思湖雕塑</option><option>相思湖雕塑俯视</option><option>活动中心亭俯视</option><option>相思湖黑天鹅</option><option>24号学生公寓</option><option>办公大楼</option></optgroup>
+ <optgroup label="运动场地"><option>花江运动区</option><option>思齐湖运动区</option></optgroup>
+ <optgroup label="漫游"><option>迎宾路标线</option><option>正德路过街</option><option>紫荆路</option><option>文科楼湖畔</option><option>清苑台阶</option><option value="libRiver">花江桥</option><option value="libLake">相思湖倒影</option><option value="libRoad">食堂路口人车</option></optgroup>
+ <optgroup label="湖边休息"><option>相思湖长椅</option><option>思援湖长椅</option><option>思进湖长椅</option><option>思贤湖长椅</option><option>思齐湖长椅</option></optgroup>
+ <optgroup label="宿舍区入口"><option>清苑岗亭</option><option>泾苑岗亭</option><option>淑苑岗亭</option><option>润苑岗亭</option><option>溶苑岗亭</option><option>汀苑岗亭</option><option>濛苑岗亭</option></optgroup>
+ <optgroup label="图书馆细节"><option value="libGlass">玻璃幕墙</option><option value="libWall">灰砖</option><option value="libGold">金色馆名</option><option value="libCourt">一楼中庭</option></optgroup></select>
+ <button id="compare" aria-pressed="false">基础光影</button><button id="libGlass">玻璃</button><button id="libWall">灰砖</button><button id="libGold">金字</button><button id="libCourt">中庭</button>
+</div>
+<button id="sit" hidden>坐下休息 R</button>
+
+<section id="chat" role="region" aria-label="校园对话" hidden>
+<span id="chatName"></span><div id="chatLine" aria-live="polite"></div>
+<span id="chatOptions"><button id="apology">1　不好意思</button><button id="askWay">2　图书馆怎么走？</button></span>
+<button id="farewell">离开  Esc</button></section>
+
+<div id="loading">正在载入花江校区-3D版…</div><div id="pins"></div>
+<button id="profileChip" type="button" hidden><span>●</span><b id="profileChipText">已初始化 · 男生 · 花江同学</b><em>修改</em></button>
+<div id="head"><b>桂林电子科技大学</b><h1>花江校区-3D版</h1><span>GUET &nbsp; / &nbsp; HUAJIANG CAMPUS</span></div>
+<div id="tog"><button id="comp" title="正北朝上"><span id="north">▲</span>北</button><button class="zoom" id="plus">＋</button><button class="zoom" id="minus">−</button><button id="labels" class="on">地标</button><button id="trees" class="on">树木</button><button id="over">俯视</button><button id="mapTop" title="地图传送 M">传送</button><button id="about">说明</button></div>
+<div id="nav"><button id="enter">▶ 进入校园</button></div>
+<div id="detail" hidden></div>
+<div id="tips" hidden><button onclick="this.parentNode.hidden=true">✕</button><b>浏览与精度说明</b>
+<small>左键旋转，右键平移，滚轮缩放。点击楼栋或搜索名称可查看尺寸与楼层依据。触屏支持双指操作。按 M 在全校地图点选传送，漫游时也可直接点击小地图。<br>模型采用米制，楼高均为估算。树木、岸线、材质及人车路线均为模拟。点击上方光照按钮切换时段。地形经简化，不能用于测绘或施工。<br>© OpenStreetMap contributors · ODbL 1.0<br>Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.</small></div>
+<div id="search"><input type="search" id="find" placeholder="搜索楼栋、湖泊或场地" autocomplete="off"><div id="res"></div></div>
+<div id="hud">
+<div id="panel"><b id="where">花江校区-3D版</b><small id="velocity">步行</small></div><canvas width="240" height="240" id="radar" title="点小地图直接传送，按 M 打开全图"></canvas>
+<button id="mapButton">全图传送 M</button><div id="joy"><div id="knob"></div></div>
+<button id="mobility" hidden></button><div id="actions"><button id="challenge" hidden>邀约竞速 J</button><button id="switch">第一人称 V</button><button id="ride">电动车 F</button><button id="bike">单车 B</button><button id="action">跳跃 · 空格</button><button id="run">跑步</button><button id="exit">返回全校</button></div>
+<div id="help"><b id="motionHint">WASD 移动</b>　<span id="runHint"><b>Shift</b> 跑步</span>　<b>空格</b> <span id="spaceHint">跳跃</span>　<b>M</b> 地图传送　<b>Esc</b> 退出</div>
+</div><div id="foot">拖动旋转 · 右键平移 · 滚轮缩放 · 楼高估算 &nbsp; | &nbsp; © OpenStreetMap contributors</div>
+<dialog id="atlas" aria-labelledby="atlasTitle">
+<header><b id="atlasTitle">花江校区-3D版 · 地图传送</b><button id="mapClose">关闭 ✕</button></header>
+<div id="sheet"><canvas id="mapImage" width="1800" height="1800" aria-label="花江校区-3D版全图，点击地面传送"></canvas><span id="you" hidden></span></div>
+<footer><span id="mapHint" role="status"></span><span>© OpenStreetMap contributors</span></footer>
+</dialog>
+<div id="mapNotice" role="status" hidden></div>
+
+<script>
+(()=>{
+ const key='huajiang-profile-v1',labels={milkfrog:['奶蛙','奶油黄'],boy:['男生','清爽校园风'],girl:['女生','明快莓果风']};
+ const suggestions=['花江同学','桂电探索者','紫荆旅人','思进湖风','正德少年','花江小桂'];
+ const box=document.getElementById('profileSetup'),form=document.getElementById('profileForm'),preview=document.getElementById('avatarPreview'),caption=document.getElementById('avatarCaption'),nameInput=document.getElementById('profileName'),init=document.getElementById('profileInit').querySelector('span'),start=document.getElementById('profileStart'),chip=document.getElementById('profileChip'),chipText=document.getElementById('profileChipText');
+ let saved=null;try{saved=JSON.parse(localStorage.getItem(key)||'null')}catch{}
+ let avatar=saved?(Object.hasOwn(labels,saved.avatar)?saved.avatar:'milkfrog'):'boy',suggestion=0,loaded=false;
+ nameInput.value=saved?.name||suggestions[0];
+ function loadCampus(){
+
+  if(loaded)return;loaded=true;
+  const script=document.createElement('script');script.type='module';script.src='./web/main.js';script.dataset.campus='1';
+  function failed(){
+   const msg='加载未完成，请检查网络及 WebGL 2 支持，刷新后重试。';
+   init.textContent=msg;
+   const loading=document.getElementById('loading');
+   if(loading)loading.textContent=msg;
+  }
+  script.onerror=failed;
+  window.addEventListener('campus-load-error',failed);
+  document.body.append(script)
+ }
+ function render(){
+  preview.dataset.avatar=avatar;caption.textContent=labels[avatar][0]+' · '+labels[avatar][1];
+  document.querySelectorAll('#avatarOptions button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.avatar===avatar)));
+  const name=nameInput.value.trim()||'待填写';
+  init.textContent='初始化信息：角色 '+labels[avatar][0]+' · 昵称 '+name+' · '+(saved?'本机已保存':'等待确认');
+  init.parentNode.classList.toggle('error',!nameInput.value.trim());
+ }
+ document.querySelectorAll('#avatarOptions button').forEach(b=>b.onclick=()=>{avatar=b.dataset.avatar;render()});
+ nameInput.oninput=render;
+ document.getElementById('profileRandom').onclick=()=>{suggestion=(suggestion+1)%suggestions.length;nameInput.value=suggestions[suggestion];render();nameInput.focus()};
+ form.onsubmit=e=>{
+  e.preventDefault();const name=nameInput.value.trim();if(!name){init.textContent='初始化信息：请先填写昵称';init.parentNode.classList.add('error');nameInput.focus();return}
+  
+  saved={name,avatar,initialized:true,at:Date.now()};try{localStorage.setItem(key,JSON.stringify(saved))}catch{}
+  if(chip){chip.hidden=false;chip.dataset.avatar=avatar;chipText.textContent='已初始化 · '+labels[avatar][0]+' · '+name}
+  const ready=window.__campusReady===true;
+  init.textContent='初始化信息：'+labels[avatar][0]+' · '+name+' · 已完成'+(ready?'，正在返回校园':'，校园资源后台加载中');
+  start.querySelector('span').textContent=ready?'修改完成，正在返回校园…':'初始化完成，校园后台加载中…';start.disabled=true;box.classList.add('leaving');
+  setTimeout(()=>{
+   box.hidden=true;box.classList.remove('leaving');start.disabled=false;start.querySelector('span').textContent='进入校园总览';
+   if(loaded)window.dispatchEvent(new CustomEvent('huajiang:profile',{detail:saved}));else loadCampus()
+  },260)
+ };
+ window.openProfileSetup=()=>{box.hidden=false;box.classList.remove('leaving');render();nameInput.focus()};
+ window.readHuajiangProfile=()=>saved||JSON.parse(localStorage.getItem(key)||'null');
+  render();loadCampus()
+})();
+</script>
+</body></html>
