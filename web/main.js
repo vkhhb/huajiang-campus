@@ -10871,7 +10871,11 @@ async function e25EnableVisuals(){
   syncLOD();updateWalkDetail();e25UpdateViewDetails();
   const target=posts[1].target;
   try{
-   r.shadowMap.needsUpdate=false;
+   const shadowCamera=light.shadow.camera;
+   const cx=Math.round(controls.target.x/124)*124,cz=Math.round(controls.target.z/124)*124;
+   light.target.position.set(cx,0,cz);light.position.copy(light.target.position).addScaledVector(sunshine,701);
+   Object.assign(shadowCamera,{left:-526,right:526,bottom:-526,top:526,near:.5,far:1402});
+   shadowCamera.updateProjectionMatrix();r.shadowMap.needsUpdate=true;
    target.setSize(128,80);r.setRenderTarget(target);r.render(scene,probe)
   }finally{r.setRenderTarget(prevTarget);r.shadowMap.needsUpdate=shadow}
  }catch(e){console.warn('shader warm-up',e)}
