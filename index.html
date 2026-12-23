@@ -1,6 +1,6 @@
 <!DOCTYPE html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>花江校区-3D版</title>
 <link rel="preload" as="image" href="./web/textures/campus-flight.jpg">
-<link rel="stylesheet" href="./web/style.css?v=a2b4b17ce283">
+<link rel="stylesheet" href="./web/style.css?v=0b1be7ea970a">
 
 <main id="profileSetup" style="grid-template-rows:minmax(min-content,1fr) auto;row-gap:12px;padding-bottom:max(12px,env(safe-area-inset-bottom))" class="profile-setup" aria-labelledby="profileTitle">
  <div class="profile-aurora"></div><i class="profile-orb o1"></i><i class="profile-orb o2"></i><i class="profile-orb o3"></i><i class="profile-orb o4"></i>
@@ -26,7 +26,7 @@
    <div class="profile-name"><input id="profileName" name="profileName" maxlength="16" placeholder="输入你的昵称" value="花江同学"><button type="button" id="profileRandom">换一个</button></div>
    <div class="profile-init" id="profileInit" role="status"><i></i><span>初始化信息：选择人物并填写昵称</span></div>
    <button class="profile-start" id="profileStart" type="submit"><span>进入校园总览</span><b>→</b></button>
-   <small class="profile-note">首次加载约 54 MiB，建议使用 Wi-Fi。角色信息仅保存在当前浏览器，不会上传；在校园地图中可点击“已初始化”信息条返回本界面修改。</small>
+   <small class="profile-note">首次加载约 53 MiB，建议使用 Wi-Fi。角色信息仅保存在当前浏览器，不会上传；在校园地图中可点击“已初始化”信息条返回本界面修改。</small>
   </form>
  </div>
  <small id="profileNotice" style="z-index:1;text-align:center;white-space:nowrap;font-size:min(11px,4vw);line-height:1.6;color:#fff;opacity:.6;text-shadow:0 1px 3px #001820">非官方校园模拟，仅供学习与娱乐。<a href="./LICENSE.txt" target="_blank" rel="noopener" style="color:inherit;text-underline-offset:3px">免责声明</a></small>
@@ -108,7 +108,7 @@
  function loadCampus(){
 
   if(loaded)return;loaded=true;
-  const script=document.createElement('script');script.type='module';script.src='./web/main.js?v=a2b4b17ce283';script.dataset.campus='1';
+  const script=document.createElement('script');script.type='module';script.src='./web/main.js?v=0b1be7ea970a';script.dataset.campus='1';
   function failed(){
    const msg='加载未完成，请检查网络及 WebGL 2 支持，刷新后重试。';
    init.textContent=msg;

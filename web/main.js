@@ -8,7 +8,7 @@ async function getFile(url,kind='json'){
  return r[kind]();
 }
 const lanes30Promise=getFile('./web/data/lanes30.json').catch(e=>{console.warn(e);return [[],[]]});
-const modelParts=[["campus-d6b2d67713d528d7.bin", 12582912], ["campus-aadc11585af13bdd.bin", 12582912], ["campus-6d9161b648b95608.bin", 12582912], ["campus-16607bf1671aaa37.bin", 11135969]];
+const modelParts=[["campus-e0b2b92152487f87.bin", 12582912], ["campus-7eae46eb5ab8bbf6.bin", 12582912], ["campus-1f70336c55bdf724.bin", 12582912], ["campus-eb1476eb8ca37563.bin", 9120391]];
 let partIndex=0;
 async function getPart(name,length){
  for(let i=0;i<3;i++){
@@ -1534,7 +1534,7 @@ function setupClimate(){
  for(const [x,y,h] of climate.lampSites)v.push(x,h,-y);
  lights.setAttribute('position',new T.Float32BufferAttribute(v,3));
  const glow=new T.ShaderMaterial({transparent:true,depthWrite:false,blending:T.AdditiveBlending,uniforms:{skyLight:climate.sky},
- vertexShader:`void main(){vec4 p=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*p;gl_PointSize=clamp(1220./max(1.,-p.z),3.,110.);}`,
+ vertexShader:`void main(){vec4 p=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*p;gl_PointSize=clamp(1510./max(1.,-p.z),6.,120.);}`,
  fragmentShader:`uniform vec4 skyLight;void main(){float d=length(gl_PointCoord-.5);gl_FragColor=vec4(1.,.68,.31,(1.-skyLight.x)*(exp(-d*10.)+.9*exp(-d*d*540.)));}`});
  climate.lamps=new T.Points(lights,glow);scene.add(climate.lamps);
  const bulbs=new T.InstancedMesh(new T.SphereGeometry(1,8,6),new T.MeshBasicMaterial({color:0xffe7af,toneMapped:false}),v.length/3);
@@ -1563,7 +1563,7 @@ function applyClimate(){
  climate.snowLevel.value=season===3?1:0;
  climate.grass.value.setRGB(...[[1,1,1],[.68,.88,.77],[1.25,.85,.68],[1.18,.72,.77]][season]);
  if(climate.lamps){
-  climate.lamps.visible=day<.62;climate.bulbs.visible=day<.56;
+  climate.lamps.visible=day<.62;climate.bulbs.visible=day<.62;
   climate.bulbs.material.color.setRGB(1,.775,.46).multiplyScalar(1.8*(1-day))
  }
  if(bloomMat){bloomMat.visible=season===0;bloomMat.color.setScalar(.12+day*.85)}
@@ -2106,7 +2106,7 @@ let rootReport;
 
 
 function shapeBauhinia(g,arr){
- findAvenueLamps28(g,arr);
+ stagger93(g,arr);findAvenueLamps28(g,arr);
  const flowers=[],wood=[];
  for(const n of g.nodes){
   const e=n.extensions?.EXT_mesh_gpu_instancing?.attributes;
@@ -3893,7 +3893,7 @@ async function initStudy(){
  life.wood.castShadow=false;
  setupBanks();setupLawns();finishCampus();
  await loadingPhase('正在连接道路与人行道…');
- await loadingPhase('正在检查通行区域…');initContact();prepareWalkDetail();setupSharing();
+ await loadingPhase('正在检查通行区域…');initContact();prepareWalkDetail();
  $('compare').onclick=()=>{
   study.enabled=!study.enabled;
   for(const {o,orig,fresh} of study.materials)o.material=study.enabled?fresh:orig;
@@ -6466,7 +6466,11 @@ function setupSharing(){
   const bay={x,y,name,a,slots:[]};transit.bays.push(bay);
   const positions=[0,1,2,3,4,5,6,7];
   for(let i=7;i>0;i--){const j=Math.floor(Math.random()*(i+1));[positions[i],positions[j]]=[positions[j],positions[i]]}
-  const count=5+Math.floor(Math.random()*4);
+  // Assign the rentable bikes to clear slots first, keeping both bike types.
+  const clear=positions.map((_,j)=>!trunkObstacle(...fromSite(x,y,a,(j-3.5)*.72,0),.56));
+  const order=positions.map((_,i)=>i).sort((i,j)=>clear[j]-clear[i]||positions[i]-positions[j]);
+  order.forEach((slot,rank)=>positions[slot]=rank);
+  const count=Math.min(5+Math.floor(Math.random()*4),clear.filter(Boolean).length);
   const kinds=[0,1,2,...Array.from({length:5},()=>Math.random()<.45?0:Math.random()<.8?1:2)];
   for(let j=0;j<8;j++){
    const t=(j-3.5)*.72;
@@ -10074,56 +10078,34 @@ setClimate=function(change){
 };
 
 updateLampLights=function(eye){
- // Keep the light count constant across day/night. Three.js specializes every
- // PBR shader by NUM_POINT_LIGHTS; toggling lights in and out would force a
- // multi-second recompile on the first night switch. Intensity alone changes.
+ // Keep the shader light count constant through daylight and quality changes.
  const COUNT=6;
  if(!climate.e25LampPool){
-  const c=document.createElement('canvas');c.width=c.height=128;
-  const g=c.getContext('2d'),rg=g.createRadialGradient(64,64,2,64,64,63);
-  rg.addColorStop(0,'rgba(255,224,164,.9)');rg.addColorStop(.26,'rgba(255,190,104,.48)');
-  rg.addColorStop(.58,'rgba(255,164,72,.17)');rg.addColorStop(1,'rgba(255,150,58,0)');
-  g.fillStyle=rg;g.fillRect(0,0,128,128);
-  const tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace;
-  const pg=new T.PlaneGeometry(1,1).rotateX(-Math.PI/2);
-  climate.e25PoolMaterial=new T.MeshBasicMaterial({map:tex,transparent:true,depthWrite:false,blending:T.AdditiveBlending,opacity:0,toneMapped:false,polygonOffset:true,polygonOffsetFactor:-2});
   climate.e25LampPool=Array.from({length:COUNT},()=>{
-   const l=new T.PointLight(0xffd08a,0,26,2);l.visible=false;scene.add(l);return l
-  });
-  climate.e25LampPools=Array.from({length:COUNT},()=>{
-   const m=new T.Mesh(pg,climate.e25PoolMaterial);m.visible=false;m.renderOrder=4;scene.add(m);return m
+   const l=new T.PointLight(0xffdcaa,0,32,2);scene.add(l);return l
   });
   climate.e25LampEye=new V(Infinity,0,0);climate.e25LampPower=-1
  }
  const power=1-T.MathUtils.smoothstep(climate.sky.value.x,.14,.60);
  if(power<=.01){
-  for(const l of climate.e25LampPool){l.visible=true;l.intensity=0}
-  for(const m of climate.e25LampPools)m.visible=false;
+  if(climate.e25LampPower!==0)for(const l of climate.e25LampPool)l.intensity=0;
   climate.e25LampPower=0;return
  }
- climate.e25PoolMaterial.opacity=.68*power;
- if(Math.abs(climate.e25LampPower-power)<.025&&climate.e25LampEye.distanceToSquared(eye)<4)return;
+ if(climate.e25LampPower>0&&Math.abs(climate.e25LampPower-power)<.015&&climate.e25LampEye.distanceToSquared(eye)<1)return;
  climate.e25LampPower=power;climate.e25LampEye.copy(eye);
  const near=[];
  for(const p of climate.lampSites){
-  const dx=p[0]-eye.x,dz=-p[1]-eye.z,d=dx*dx+dz*dz;
-  if(d<42*42){near.push([d,p]);if(near.length>COUNT*3)near.sort((a,b)=>a[0]-b[0]).length=COUNT*3}
+  const d=(p[0]-eye.x)**2+(p[1]+eye.z)**2;
+  if(d<52*52)near.push([d,p])
  }
  near.sort((a,b)=>a[0]-b[0]);
- const quality=e25QualityProfile();
- const lightScale=hardwareProfile.tier===0?.72:hardwareProfile.tier===2?1.12:1;
+ const limit=Math.min(COUNT,e25QualityProfile().lamps),end=near[limit]?.[0]??52*52;
  for(let i=0;i<COUNT;i++){
-  const l=climate.e25LampPool[i],pool=climate.e25LampPools[i],hit=near[i];
-  l.visible=true;
-  if(!hit||i>=quality.lamps){l.intensity=0;pool.visible=false;continue}
-  const avenue=climate.zjSites28?.has(hit[1]);
-  pool.visible=!avenue;
+  const l=climate.e25LampPool[i],hit=near[i];
+  if(!hit||i>=limit){l.intensity=0;continue}
   const [x,y,h]=hit[1];
-  l.position.set(x,h-.12,-y);l.intensity=(avenue?64:215)*power*lightScale;l.distance=hardwareProfile.tier===0?22:27;l.decay=2;
-  // A soft, additive ground pool represents scattered warm light on paving,
-  // grass and snow; the PointLight above supplies real PBR illumination.
-  const gy=supportedHeight(x,y)+.042;
-  pool.position.set(x,gy,-y);pool.scale.set(13.5,1,13.5)
+  l.position.set(x,h-.12,-y);
+  l.intensity=(climate.zjSites28?.has(hit[1])?48:104)*power*(1-T.MathUtils.smoothstep(hit[0],end*.48,end))
  }
 };
 
@@ -10465,8 +10447,7 @@ function e25LowerXiangsiRoad(){
    it.p[k*3+1]=it.matrices[k*16+13]=root-.025;
   }
  }
- const fixtures=objects['街道 · 白色弯臂与灯罩'];
- seatLakeLamps(fixtures);
+
  // 单一路基由 buildVolumes 在最终高程确定后生成，避免旧侧壁留在空中。
  for(const it of linked){
   if(!/阔叶树样株|垂柳/.test(it.parts[0]?.name||''))continue;
@@ -11096,13 +11077,13 @@ async function e25EnableVisuals(){
  riverside43();resetSchoolSteps69();seatRoads48();paintRoads30(await lanes30Promise);buildVolumes();
  e25ImproveLakeReflection();
  e25BuildFallingPetals();
- e25ConfigureWideRiders();
+
  finishStreets33();
  e25RepairCanteenFront();
  e25BuildCanteenTrees();
  fitCourts30();
  e25InstallSportsVolumes(); installGround33();
- prepareWalkTiles72();buildSurfaces76();shoreSetup74();
+ seatLakeLamps(objects["街道 · 白色弯臂与灯罩"]);prepareWalkTiles72();buildSurfaces76();shoreSetup74();setupSharing();e25ConfigureWideRiders();
  // Slab undersides share their vertices and stay in the model.
  let freedBottomBytes=0,freedBottomTriangles=0;
  let leafPointsBefore=0,leafPointsAfter=0,leafTextureBytes=0;
@@ -11487,10 +11468,9 @@ function seatLakeLamps(o){
    x+=v.getX(j);z+=v.getZ(j);n++;base=Math.min(base,v.getY(j))
   }
   x/=n;z/=n;
-  if(x<330||x>730||z< -500||z>80)continue;
-  const ground=e25NewTerrainAt(x,-z),road=e25NewTerrainAt(x,-z,'gradeRoad');
-  if(ground===undefined&&road===undefined)continue;
-  const h=Math.max(ground??-Infinity,road??-Infinity),dy=h-.035-base;
+  const h=supportedHeight(x,-z),dy=h-.035-base;
+  if(!Number.isFinite(dy))continue;
+
   let head;
   for(let j=start;j<end;j++){
    if(col[4*j]===168&&col[4*j+1]===161)head=new V().fromBufferAttribute(v,j);
@@ -11661,47 +11641,86 @@ function alignAvenueLamps28(){
  climate.zjSites28=new Set(climate.zj28)
 }
 
-// 约 1 m/像素的照度分布图，沿道路坐标采样。贴在已有地面上，坡地也不会悬空。
-// 只绘制远近一致的静态漫反射，经过的角色和车辆由附近真实点光源着色。
+// Position the actual fixtures before deriving their emitters or slicing road tiles.
+// Each offset comes from the opposing kerb on this export's road polygons.
+function stagger93(g,arr){
+ const routes=[[[1,-11.96,1.025,1],[3,-11.583,3.12,1],[5,-9.948,6.71,1],[7,-9.746,7.055,1],[9,-9.738,7.028,1],[11,-10.551,5.737,1],[14,-2.889,-11.647,1],[17,-0.202,-12.231,1],[19,2.635,-11.712,1],[21,-6.025,10.38,1],[23,-6.511,10.078,1],[25,-7.958,8.99,1],[27,-8.372,8.597,1],[29,-9.357,7.509,1],[31,-10.376,6.032,1],[33,-11.495,3.436,1],[35,-11.697,2.685,1],[37,-11.696,2.684,1],[39,-11.677,2.751,1],[42,11.983,0.443,1],[45,-11.752,-2.432,1],[47,-11.189,-4.343,1],[49,-11.1,-4.561,1],[52,6.019,-10.383,1],[54,6.017,-10.381,1],[57,-7.322,-9.512,1],[59,-7.659,-9.23,1],[61,-7.245,-9.559,1],[65,-11.655,-2.865,1],[67,-11.951,1.056,1],[69,-11.072,4.61,1],[72,1.032,11.929,1],[75,11.026,4.728,1],[77,11.845,-1.705,1],[79,9.885,6.799,1],[84,8.242,8.723,1],[86,8.365,8.596,1],[88,8.963,7.973,1],[92,-4.51,12.188,1],[94,-7.103,10.888,1],[96,-9.646,8.721,1],[98,-9.77,8.63,1],[100,-10.464,7.723,1],[102,-11.344,6.347,1],[106,-7.491,9.374,1],[110,10.961,4.882,1],[112,11.638,2.928,1],[114,11.769,2.329,1],[118,11.781,-2.169,1],[120,11.801,-2.17,1],[123,11.016,-4.73,1],[125,10.468,-5.843,1],[128,7.988,-8.934,1],[142,-0.416,14.99,1],[148,-0.417,14.994,1],[155,2.349,15.344,1],[167,-3.863,-14.495,1],[175,2.907,-14.711,1],[177,-9.594,11.703,1],[180,-11.684,-2.726,1],[182,-11.69,-2.728,1],[184,0.475,11.989,1],[186,-0.016,11.998,1],[206,11.929,-1.3,1],[210,-7.103,-9.675,1],[214,-10.765,5.295,1],[216,-10.252,6.24,1],[219,-11.921,-1.361,1],[221,-9.957,7.803,1],[223,-11.864,-1.795,1],[238,11.026,-4.729,1],[240,11.037,-4.704,1],[242,10.998,-4.794,1],[244,11.001,-4.795,1],[248,13.742,-2.633,1],[250,13.455,-3.849,1],[252,12.88,-5.483,1],[254,11.61,-7.823,1],[256,11.412,-8.11,1],[258,10.281,-9.492,1],[261,8.33,-11.255,1],[263,6.834,-12.213,1],[265,6.795,-12.239,1],[267,9.099,-10.639,1],[269,13.243,-4.549,1],[271,13.385,4.087,1],[273,12.832,5.594,1],[277,7.808,-11.625,1],[279,9.731,-10.065,1],[282,11.864,-7.436,1],[284,13.193,-4.678,1],[286,13.756,-2.585,1],[288,13.97,0.867,1],[290,13.999,-0.019,1],[292,14.0,-0.019,1],[294,10.096,6.492,1],[296,10.096,6.491,1],[298,10.153,6.402,1],[300,10.153,6.403,1],[302,10.154,6.403,1],[304,-2.692,-11.693,1],[306,-2.692,-11.697,1],[308,-3.375,-11.511,1],[310,-3.562,-11.464,1],[312,-3.562,-11.462,1],[316,7.245,9.567,1],[319,-3.705,-11.412,1],[321,-4.084,-11.286,1],[323,-2.37,11.76,1],[326,4.514,11.119,1],[329,4.113,-11.252,1],[331,0.398,-11.977,1],[333,-1.537,-11.901,1]],[[21,13.04,-0.416,0],[22,12.963,1.127,0],[23,10.908,7.183,0],[24,9.807,8.54,0],[25,10.158,8.121,0],[26,10.143,8.138,0],[27,10.149,8.132,0],[28,9.91,8.422,0],[29,8.402,7.106,0],[30,9.864,8.475,0],[31,9.402,9.01,0],[32,8.935,9.467,0],[33,8.307,10.005,0],[34,6.858,11.049,0],[35,5.865,11.606,0],[36,4.647,12.145,0],[37,1.468,8.885,0]]];
+ for(const [id,name] of ['街道 · 白色弯臂与灯罩','紫荆路 · 步道与路灯'].entries()){
+  const node=g.nodes.find(n=>n.name===name);
+  if(!node)continue;
+  const a=g.meshes[node.mesh].primitives[0].attributes,p=arr(a.POSITION),c=arr(a.COLOR_0);
+  const base=id?21:61,length=id?216:144,starts=[];
+  for(let i=0;i<c.length;i+=4)if(c[i]===base&&c[i-4]!==base)starts.push(i/4);
+  if(starts.length!==(id?38:336))continue;
+  for(const [k,dx,dy,flip] of routes[id]){
+   const start=starts[k],end=start+length;
+   let x=0,y=0,n=0;
+   for(let j=start;j<end&&c[4*j]===base;j++){
+    x+=p[3*j];y-=p[3*j+2];n++
+   }
+   x/=n;y/=n;
+   if(id){
+    const siteLamp=site.lamps.find(([u,v])=>Math.hypot(u-x,v-y)<.4);
+    if(siteLamp){siteLamp[0]+=dx;siteLamp[1]+=dy}
+   }
+   const dh=contour(x+dx,y+dy)-contour(x,y);
+   for(let j=3*start;j<3*end;j+=3){
+    p[j]=dx+(flip?2*x-p[j]:p[j]);p[j+1]+=dh;p[j+2]=(flip?-2*y-p[j+2]:p[j+2])-dy
+   }
+  }
+ }
+}
+
+// One red channel for the whole campus. Ground receives light on both sides
+// of the kerb at any elevation, even outside the dynamic light budget.
 function avenueLightField28(){
- const sites=climate.zj28;
- if(!sites?.length)return;
- const size=512,buf=new Uint8Array(size*size);
- const X=Math.floor(Math.min(...sites.map(q=>q[0])))-26,Z=Math.floor(Math.min(...sites.map(q=>-q[1])))-26;
+ const sites=climate.lampSites;if(!sites?.length)return;
+ const size=1280,buf=new Uint8Array(size*size);
+ const xs=sites.map(q=>q[0]),zs=sites.map(q=>-q[1]);
+ const X=Math.floor(Math.min(...xs))-34,Z=Math.floor(Math.min(...zs))-34;
+ const span=Math.ceil(Math.max(Math.max(...xs)-X,Math.max(...zs)-Z))+34;
+ const step=span/size,radius=30/step;
  for(const [x,y] of sites){
-  const a=x-X,b=-y-Z;
-  for(let j=Math.floor(b)-20;j<=b+20;j++)for(let i=Math.floor(a)-20;i<=a+20;i++){
-   if(i<0||j<0||j>=size||i>=size)continue;
-   const r2=(i+.5-a)**2+(j+.5-b)**2;
-   const power=Math.pow(1+r2/42,-1.48)*(1-T.MathUtils.smoothstep(r2,168,400));
-   buf[i+j*size]=Math.min(255,buf[i+j*size]+Math.round(226*power))
+  const a=(x-X)/step,b=(-y-Z)/step;
+  for(let j=Math.floor(b-radius);j<=b+radius;j++)for(let i=Math.floor(a-radius);i<=a+radius;i++){
+   const r2=((i+.5-a)**2+(j+.5-b)**2)*step*step;
+   if(r2>=900)continue;
+   const light=Math.exp(-r2/202)*(1-T.MathUtils.smoothstep(r2,480,900));
+   const k=i+j*size;buf[k]+=Math.round((255-buf[k])*light)
   }
  }
  const tex=new T.DataTexture(buf,size,size,T.RedFormat);
  tex.magFilter=tex.minFilter=T.LinearFilter;tex.needsUpdate=true;
- const origin=new T.Vector2(X,Z);
- for(const name of ['道路与人行道','道路两侧 · 人行道与路缘石','紫荆路 · 步道与路灯']){
-  const m=objects[name]?.material;
-  if(!m)continue;
-  const lamps=name.startsWith('紫荆路'),before=m.onBeforeCompile,key=m.customProgramCacheKey();
-  m.customProgramCacheKey=()=>key+'-avenue28'+lamps;
+ const origin=new T.Vector2(X,Z),seen=new Set();
+ world.traverse(o=>{
+  const name=o.name||o.parent?.name||'',m=o.material;
+  if(!o.isMesh||o.isInstancedMesh||!m?.isMeshStandardMaterial||seen.has(m))return;
+  if(!/^(道路与人行道|道路两侧 · 人行道与路缘石|车道标线与人行横道|乐学路 · 运动区加宽|紫荆路 · 步道与路灯|山体与校园绿地|正德广场与中心轴线|环湖步道|花江步道|后街 · 北门广场与主巷)|停车场铺装|人行铺装|广场铺装|缓接桥面/.test(name))return;
+  seen.add(m);
+  const lamps=name.startsWith('紫荆路'),grass=name.startsWith('山体与校园绿地');
+  const before=m.onBeforeCompile,key=m.customProgramCacheKey();
+  m.customProgramCacheKey=()=>key+'-night93-'+lamps+'-'+grass;
   m.onBeforeCompile=function(shader,renderer){
    before.call(this,shader,renderer);
    shader.uniforms.avenueLamp={value:tex};shader.uniforms.avenueOrigin={value:origin};
    shader.uniforms.avenueSky=climate.sky;
-   shader.vertexShader='varying vec3 avenueP;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n avenueP=position;');
-   shader.fragmentShader='varying vec3 avenueP; uniform vec4 avenueSky;uniform vec2 avenueOrigin;uniform sampler2D avenueLamp;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+   shader.vertexShader='varying vec2 avenueP;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n avenueP=(modelMatrix*vec4(transformed,1.)).xz;');
+   shader.fragmentShader='varying vec2 avenueP; uniform vec4 avenueSky;uniform vec2 avenueOrigin;uniform sampler2D avenueLamp;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
     float night28=1.-smoothstep(.14,.60,avenueSky.x);
     if(night28>0.){
-     float glow28=texture2D(avenueLamp,(avenueP.xz-avenueOrigin)/512.).r*night28;
-     if(avenueP.y<4.)outgoingLight+=diffuseColor.rgb*glow28*vec3(1.52,1.02,.53);
-     ${lamps?'if(avenueP.y>4.&&distance(vColor.rgb,vec3(231.,224.,204.)/255.)<.007)outgoingLight+=night28*vec3(3.5,2.45,1.32);':''}
+     float glow28=texture2D(avenueLamp,(avenueP-avenueOrigin)/${span}.0).r*night28;
+     float up93=smoothstep(.25,.84,abs(inverseTransformDirection(normal,viewMatrix).y));
+     outgoingLight+=(diffuseColor.rgb*.55+vec3(.106))*glow28*up93*vec3(1.,.695,.39)*${grass?'.38':lamps?'.74':'1.'};
+     ${lamps?'if(distance(vColor.rgb,vec3(231.,224.,204.)/255.)<.007)outgoingLight+=night28*vec3(3.5,2.45,1.32);':''}
     }
     #include <opaque_fragment>`)
   };
   m.needsUpdate=true
- }
+ });
+ climate.field93=seen.size
 }
+
+
 
 // 相思湖岸。沿用导入的根点、下干倾角和每株树高，树身和垂枝使用同一组连接点。
 function willowFrame29(g,arr){
