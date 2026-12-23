@@ -74,7 +74,7 @@ body.hjShooting>:not(.hjScene):not(#hjCamera):not(#hjAlbum):not(#kit76){display:
 #hjCamera .poses{position:absolute;top:max(18px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:2px;background:#122125d9;border-radius:26px;padding:4px}
 #hjCamera .poses button{padding:7px 13px;font-weight:600;background:none}
 #hjCamera .poses button:hover{background:#ffffff24}
-#hjCamera .poses [aria-pressed=true]{background:#ffbd77;color:#412404}
+#hjCamera .poses button[aria-pressed=true]{background:#ffbd77;color:#412404}
 #hjCamera .poses span{font:600 11px system-ui;opacity:.72;margin-right:5px}
 @media(max-width:800px){#hjCamera .poses{top:calc(max(18px,env(safe-area-inset-top)) + 50px)}#hjCamera .poses button{padding:6px 10px}}
 @media(max-width:520px),(max-height:520px){#hjCamera .poses span{display:none}}

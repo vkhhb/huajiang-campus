@@ -1,4 +1,4 @@
-import {createCamera} from './camera.js?v=855a05be661e';
+import {createCamera} from './camera.js?v=884d473f59b2';
 import {poseHand} from './selfie.js?v=76763d0b816e';
 
 import {milkFrog} from './milkfrog.js?v=2cb00081d06c';
