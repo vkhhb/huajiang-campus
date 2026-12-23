@@ -5837,7 +5837,7 @@ function fish74(){
   if(c.tension>=1){finishFish74('鱼线绷断了，下次放慢收线');return}
   c.progress+=(.26+.055*Math.random())/(1+c.strength*1.15);
   if(c.progress<1)return;
-  S.catchCount++;c.landed=S.clock;
+  S.catchCount++;c.landed=S.clock;letter100.unlock(0);
   announce('钓到'+c.name+' · '+c.kg.toFixed(2)+' kg，本次共 '+S.catchCount+' 条');return
  }
  const q=target74();
@@ -5905,9 +5905,115 @@ function closest74(){
  }
  return near
 }
+
+// Optional campus story. Only store discovery flags, without a player identifier.
+const letter100=(()=>{
+ const storage='huajiang.paper-plane.1';
+ const pages=[
+  ['湿掉的邮戳','在湖边或花江钓上一条鱼','鱼线带起一枚透明的漂流筒。里面的纸条只剩半句——「第一天来报到，我把地图拿反了。」'],
+  ['梅花印','到湖畔逗逗猫咪','猫爪下压着一角地图。背面写着「一只猫领我走到湖边，自己却在长椅上睡着了。」'],
+  ['黑色书签','在岸边呼唤黑天鹅','天鹅拨开水草，一片黑羽毛粘在纸上。「我在湖边坐到天黑。有人隔着水喊，球场还缺一个人！」'],
+  ['替补席上的字','在篮球、足球或排球场得一分','球场边的长椅下藏着一行字。「那天我一个球也没进，倒是多了几个一起吃晚饭的人。」']
+ ];
+ const ending=['寄给下一位同学','我毕业了。把这封信折成飞机，留在我第一次迷路的地方。你要是也走错了路，就再往前走走。说不定有人正好缺个队友。'];
+ let bits=0,card,heading,body,foot,stamps,arrow,replay,ttl=0,index=0,plane,age=0,route,delay=0;
+ try{bits=Number(localStorage.getItem(storage))&31}catch{}
+ const found=()=>pages.reduce((n,_,i)=>n+((bits>>i)&1),0);
+ function init(){
+  if(card)return;
+  card=document.createElement('aside');card.id='campusLetter';card.hidden=true;
+  card.setAttribute('aria-label','紫荆路来信');
+  card.style.cssText='position:fixed;z-index:38;top:clamp(88px,17vh,164px);right:clamp(12px,2vw,34px);width:min(315px,88vw);max-height:60vh;overflow:auto;box-sizing:border-box;background:#fffbf0;color:#1e4140;border-radius:5px 16px 16px 5px;border-left:5px solid #d77777;box-shadow:0 9px 36px #09252338;padding:15px 17px;text-align:left;font:14px/1.6 system-ui';
+  card.innerHTML='<div style="display:flex;align-items:center;justify-content:space-between"><b style="font-size:12px;letter-spacing:.13em;color:#9c4746">紫荆路来信</b><button type="button" aria-label="收起信件">×</button></div><div aria-live="polite"><strong style="display:block;margin:4px 0;font:700 20px/1.5 serif"></strong><p style="margin:6px 0 13px"></p></div><div style="display:flex;align-items:center;justify-content:space-between;border-top:1px dashed #d9cebc;padding-top:9px"><small></small><button type="button">翻页 →</button></div>';
+  const [x,next]=card.querySelectorAll('button');
+  for(const b of [x,next]){
+   b.style.cssText='font:600 14px system-ui;color:#235b54;background:#e5eee4;min-width:29px;padding:4px 9px;border-radius:10px;border:none;cursor:pointer';
+   b.onpointerdown=e=>e.stopPropagation()
+  }
+  heading=card.querySelector('strong');body=card.querySelector('p');
+  foot=card.querySelector('small');stamps=card.querySelector('b');arrow=next;
+  x.onclick=hide;next.onclick=()=>show((index+1)%(bits&16?5:4),false);
+  replay=next.cloneNode(false);replay.textContent='再放一次纸飞机';
+  replay.style.cssText=next.style.cssText+';width:100%;margin-top:10px;background:#953e43;color:white;padding:8px';
+  replay.onpointerdown=e=>e.stopPropagation();
+  replay.onclick=()=>{
+   replay.blur();
+   if(!foot74()||shore74.wet||shore74.cast||!e25OnZijingRoad(px,py)){
+    foot.textContent='请步行到紫荆路树下';return
+   }
+   launch();hide()
+  };
+  card.append(replay);document.body.append(card)
+ }
+ function hide(){if(card)card.hidden=true;ttl=0}
+ function show(i,auto){
+  init();index=i;ttl=auto?8:Infinity;
+  const done=bits&(1<<i),count=found();
+  stamps.textContent='紫荆路来信  ·  '+(i===4?'终章':(i+1)+' / 4');
+  heading.textContent=i===4?ending[0]:done?pages[i][0]:'未拆的信';
+  body.textContent=i===4?ending[1]:done?pages[i][2]:pages[i][1]+'。';
+  foot.textContent=(count===4&&!(bits&16)?'去紫荆路树下走走':'已收集 '+count+' / 4')+'　·　U '+(auto?'回看':'收起');
+  replay.hidden=i!==4;
+  arrow.textContent=i===3&&(bits&16)?'读结尾 →':'翻页 →';card.hidden=false
+ }
+ function unlock(i){
+  if(!playing||bits&(1<<i))return;
+  bits|=1<<i;
+  try{localStorage.setItem(storage,String(bits))}catch{}
+  show(i,true)
+ }
+ addEventListener('keydown',e=>{
+  if(e.code!=='KeyU'||e.repeat||e.ctrlKey||e.metaKey||e.altKey||!playing||kit76.open||atlas.open||
+    e.target.closest?.('input,textarea,select,[contenteditable=true]'))return;
+  if(card&&!card.hidden&&ttl===Infinity)hide();
+  else show(card&&!card.hidden?index:bits&16?4:Math.max(0,pages.findIndex((_,i)=>!(bits&(1<<i)))),false)
+ });
+
+ function launch(){
+  if(!plane){
+   const g=new T.BufferGeometry(),vertices=[],colors=[];
+   const tip=[0,0,-.47],keel=[0,-.12,.31];
+   for(const sign of [-1,1]){
+    const fold=[sign*.095,0,.28],wing=[sign*.395,.065,.34];
+    vertices.push(...tip,...fold,...wing,...tip,...keel,...fold);
+    for(const tint of [sign<0?0xfffaf0:0xffcac8,0xa93341]){
+     const col=new T.Color(tint);for(let j=0;j<3;j++)colors.push(col.r,col.g,col.b)
+    }
+   }
+   g.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+   g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+   plane=new T.Mesh(g,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}));
+   plane.name='紫荆路来信 · 纸飞机';scene.add(plane)
+  }
+  const a=yaw+orbit,at=(x,y,d)=>new V(px+Math.sin(a)*d+Math.cos(a)*x,ground+y,-py-Math.cos(a)*d+Math.sin(a)*x);
+  route=new T.CatmullRomCurve3([at(-2.25,1.22,1.6),at(-.63,1.74,3.1),at(1.4,1.55,5.2),at(.8,1.38,8.3),at(-1.35,2.45,11.6),at(-.5,3.85,16)]);
+  age=0;plane.visible=true;plane.scale.setScalar(1)
+ }
+ function tick(dt){
+  if(!playing){hide();if(plane)plane.visible=false;return}
+  if(ttl>0&&(ttl-=dt)<=0)hide();
+  if(bits===15&&foot74()&&!shore74.wet&&!shore74.cast&&air<.12){
+   delay-=dt;
+   if(delay<=0){
+    delay=.35;
+    if(e25OnZijingRoad(px,py)){unlock(4);launch()}
+   }
+  }
+  if(!plane?.visible)return;
+  age+=dt;const u=Math.min(1,age/5.2);
+  route.getPointAt(u,plane.position);
+  plane.lookAt(plane.position.clone().sub(route.getTangentAt(u)));
+  plane.rotateZ(.5*Math.sin(10*u+.72));
+  plane.scale.setScalar(1-T.MathUtils.smoothstep(u,.86,1));
+  if(u>=1)plane.visible=false
+ }
+ return {unlock,tick,hide}
+})();
+
+
 function greet74(){
  const a=closest74();if(!a)return;
- a.react=3;
+ a.react=3;letter100.unlock(a.kind==='cat'?1:2);
  if(a.kind==='cat')announce('猫咪朝你竖起尾巴，眯起了眼睛');
  else announce('黑天鹅朝你点头，舒展翅膀')
 }
@@ -7609,7 +7715,7 @@ function enter(){
  scene.fog=new T.FogExp2(0xc4e1e8,.00138);
  travel(initial);refreshHud()
 }
-function leave(){resetKit76();leaveWater74();end32();cancelTrip();resetImpact();finishChat();clearHall();linkFloor=0;resting=null;$('sit').hidden=true;
+function leave(){letter100.hide();resetKit76();leaveWater74();end32();cancelTrip();resetImpact();finishChat();clearHall();linkFloor=0;resting=null;$('sit').hidden=true;
  if(!playing)return;
  first=false;riding=false;pedalling=false;run=false;playing=false;updateSize();player.visible=false;controls.enabled=true;keys={};drag=null;document.body.classList.remove('playing');$('pins').hidden=false;
  scene.fog=null;setScene(false);go('全校',true)
@@ -9385,7 +9491,7 @@ function tick(){paceWalk(performance.now());if(!driving&&!elevated76()){chatFram
  }
  shoreStep74(dt);player.position.set(px,ground,-py);player.rotation.y=-bodyHeading;pose(dt,turn);poseImpact();
  }
- updatePlay32(dt);
+ updatePlay32(dt);letter100.tick(dt);
  if(gear.tool==='web'&&(gear.flight||gear.roof||landingTime>0)&&Math.abs(viewFloor-ground)<8)
   viewFloor=mix(viewFloor,ground,1-Math.exp(-dt*26));
  else if(!Number.isFinite(viewFloor)||Math.abs(viewFloor-ground)>1)viewFloor=ground;else viewFloor=mix(viewFloor,ground,1-Math.exp(-dt*16));
@@ -9569,6 +9675,7 @@ function setupPlay(){
 }
 
 function frame(){
+ if(!playing)letter100.tick(0);else if(atlas.open||kit76.open)letter100.hide();
  soundFrame78();
  if(document.hidden||atlas.open||kit76.open){requestAnimationFrame(frame);return}
  if(playing){requestAnimationFrame(frame);tick();return}
@@ -9856,7 +9963,7 @@ function receive32(){
  if(Math.hypot(p.x-px,p.z+py)>1.85||h>2.65+air||h<.26){
   message32('靠近来球再按 Q',.55);return
  }
- s.volleyBuffer=0;s.combo++;s.scores.volley++;launch32(1,true);message32('连续回球 × '+s.combo,.9)
+ s.volleyBuffer=0;s.combo++;s.scores.volley++;letter100.unlock(3);launch32(1,true);message32('连续回球 × '+s.combo,.9)
 }
 function volley32(prev){
  const s=play32,c=s.court,p=s.ball.position,v=s.vel,r=s.ball.userData.radius;
@@ -9885,7 +9992,7 @@ function volley32(prev){
  }
  if(h<=r+.002&&v.y<0){
   if(s.mode==='flight'&&z*s.end>0&&Math.abs(x)<=c.W*.41&&Math.abs(z)<c.L*.43){
-   s.scores.volley++;finish32('落在对场 · 得分')
+   s.scores.volley++;letter100.unlock(3);finish32('落在对场 · 得分')
   }else finish32(s.mode==='return'?'本次连续回球 '+s.combo+' 次':'球未落入对场')
  }
 }
@@ -9909,7 +10016,7 @@ function stepBall32(dt){
    if(c.sport==='basket'){
     const dist=Math.hypot(z,w);
     if(old.y>=0&&q.y<0&&dist<.235-r&&v.y<0){
-     const points=s.distance>6.75?3:2;s.scores.basket+=points;
+     const points=s.distance>6.75?3:2;s.scores.basket+=points;letter100.unlock(3);
      p.x=t.pos.x;p.z=t.pos.z;v.x*=.17;v.z*=.17;v.y*=.54;
      finish32('空心入篮  +'+points);break
     }
@@ -9928,7 +10035,7 @@ function stepBall32(dt){
      v.addScaledVector(c.z,-1.75*v.dot(c.z));p.copy(prev);message32('击中门框');continue
     }
     if(old.dot(c.z)*t.end<r&&z>=r&&Math.abs(w)<a-r&&q.y<t.height-r&&q.y>0){
-     s.scores.soccer++;v.multiplyScalar(.12);finish32('进球！  +1');break
+     s.scores.soccer++;letter100.unlock(3);v.multiplyScalar(.12);finish32('进球！  +1');break
     }
    }
   }
