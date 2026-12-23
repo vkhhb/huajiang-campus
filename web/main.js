@@ -7099,7 +7099,8 @@ function softenFlakes101(material,falling=false){
   const key='#include <logdepthbuf_vertex>';
   if(falling)shader.vertexShader='attribute float petalFade;\n'+shader.vertexShader;
   shader.vertexShader=shader.vertexShader.replace(key,`
-   gl_PointSize = min(gl_PointSize, clamp(scale * .032, 7., 18.))
+   ${falling?'gl_PointSize = max(gl_PointSize, clamp(scale*.029,7.,14.)*(1.-smoothstep(12.,24.,-mvPosition.z)));':'gl_PointSize = max(gl_PointSize, clamp(scale*.021,5.,10.)*(1.-smoothstep(11.,28.,-mvPosition.z)));'}
+   gl_PointSize = min(gl_PointSize, clamp(scale * .041, 9., 21.))
     * smoothstep(.6, 1.8, -mvPosition.z);
    ${falling?'gl_PointSize *= petalFade; if(petalFade < .04) gl_Position = vec4(2.,2.,2.,1.);':''}
    if (-mvPosition.z < .61) gl_Position = vec4(2.,2.,2.,1.);
@@ -7110,22 +7111,22 @@ function softenFlakes101(material,falling=false){
 // mesh on the walking surface by the tree pits, after grading and curb work.
 function plantLitter102(){
  const xyz=[],rgb=[],ix=[];
- const palette=[0xe59caf,0xffd6dc,0xf0b5cb,0xbc8698].map(n=>new T.Color(n));
+ const palette=[0xde779f,0xffc3dc,0xea94bc,0xb85576].map(n=>new T.Color(n));
  let seed=452391;
  const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
  for(const tree of flowerCrownCenters){
-  for(let j=0;j<12;j++){
-   const a=6.283*random(),r=.63+.42*random();
+  for(let j=0;j<44;j++){
+   const a=6.283*random(),r=.53+1.17*random();
    const x=tree.x+r*Math.cos(a),z=tree.z+r*Math.sin(a);
    if(!clearOfLane102(x,z,.19))continue;
    const h=pathTop102(x,-z);if(!Number.isFinite(h))continue;
-   const angle=random()*6.283,w=.019+.018*random(),u=w*Math.cos(angle),v=w*Math.sin(angle);
+   const angle=random()*6.283,w=.034+.029*random(),u=w*Math.cos(angle),v=w*Math.sin(angle);
    const first=xyz.length/3,col=palette[j%palette.length];
    for(let k=0;k<6;k++){
     const c=Math.cos(k*Math.PI/3),s=.64*Math.sin(k*Math.PI/3);
     const X=x+u*c-v*s,Z=z+v*c+u*s,Y=pathTop102(X,-Z);
     if(!Number.isFinite(Y)||Math.abs(Y-h)>.007)break;
-    xyz.push(X,Y+.005,Z);rgb.push(col.r,col.g,col.b)
+    xyz.push(X,Y+.011,Z);rgb.push(col.r,col.g,col.b)
    }
    if(xyz.length!==3*(first+6)){xyz.length=rgb.length=first*3;continue}
    for(let k=1;k<=4;k++)ix.push(first,first+k+1,first+k)
@@ -7150,7 +7151,7 @@ function addCrownFlakes98(){
   }
   c.fillStyle='#ffacd4';c.beginPath();c.arc(0,0,7,0,Math.PI*2);c.fill();
   let tex=new T.CanvasTexture(canvas);tex.colorSpace=T.SRGBColorSpace;
-  bloomMat=new T.PointsMaterial({size:.119,map:tex,vertexColors:true,alphaTest:.43,depthWrite:true,sizeAttenuation:true})
+  bloomMat=new T.PointsMaterial({size:.21,map:tex,vertexColors:true,alphaTest:.43,depthWrite:true,sizeAttenuation:true})
  }
  softenFlakes101(bloomMat);
  const group=new T.Group();group.name='紫荆路 · 树冠碎花';
@@ -7160,24 +7161,35 @@ function addCrownFlakes98(){
  for(let start=0;start<flowerCrownCenters.length;start+=12){
   const xyz=[],rgb=[];
   for(const tree of flowerCrownCenters.slice(start,start+12)){
+   // Follow the exposed tips of the final crown, including its underside.
    const src=tree.blooms||[],tips=[];
    for(let j=0;j<src.length;j+=3){
     const x=src[j],y=src[j+1],z=src[j+2];
-    if(!clearOfLane102(x,z,.41))continue;
-    if(y<tree.top-1.8)tips.push(x,y,z);
-    for(let k=0;k<3;k++){
-     const angle=rand()*6.283,r=.07+.17*rand();
-     xyz.push(x+Math.cos(angle)*r,y-.19+rand()*.28,z+Math.sin(angle)*r);
+    const dx=x-tree.x,dz=z-tree.z,dy=y-(tree.top-1.93);
+    const rim=Math.hypot(dx/3.6,dy/1.98,dz/3.6);
+    if(rim<.76)continue;
+    const dir=Math.atan2(dz,dx);
+    if(dy<-.64&&clearOfLane102(x,z,.56)){
+     const floor=pathTop102(x,-z);
+     if(Number.isFinite(floor)&&y>floor+2)tips.push([x,y,z,floor])
+    }
+    const n=dy<-.7?6:4;
+    for(let k=0;k<n;k++){
+     const a=dir+(rand()-.5)*1.75,r=.18+rand()*.34;
+     const X=x+r*Math.cos(a),Z=z+r*Math.sin(a);
+     if(!clearOfLane102(X,Z,.18))continue;
+     const drop=dy<-.7?-.34-rand()*.48:dy>.65?.12+rand()*.38:(rand()-.5)*.85;
+     xyz.push(X,y+drop,Z);
      const color=shades[Math.floor(rand()*shades.length)];
      rgb.push(Math.round(color.r*255),Math.round(color.g*255),Math.round(color.b*255))
     }
    }
-   // Retain just a handful of lower flowering sprays per tree for animation.
-   const count=Math.min(6,tips.length/3);
-   tree.tips=new Float32Array(count*3);
+   tips.sort((a,b)=>a[1]-b[1]);
+   const count=tips.length?16:0;
+   tree.tips=new Float32Array(count*4);
    for(let j=0;j<count;j++){
-    const k=Math.floor((j+rand())*tips.length/(3*count))*3;
-    tree.tips.set(tips.slice(k,k+3),j*3)
+    const k=Math.floor(((j+rand())/count)*tips.length);
+    tree.tips.set(tips[k],j*4)
    }
    delete tree.blooms
   }
@@ -11167,8 +11179,8 @@ function e25BuildHybridFoliageGeometry(src,midSrc){
 
 const e25BauhiniaTwigs=0;
 
-// 紫荆路步行落花：仅当人物位于两排紫荆树之间时启用。最多80枚花瓣在花枝附近
-// 的固定世界坐标窗口内下落，离开树冠上限后循环；使用单次Points绘制与
+// 紫荆路步行落花：仅当人物位于两排紫荆树之间时启用。花瓣从下缘花簇向树池飘落，在路面前淡出，
+// 按与行人的距离淡入淡出；使用单次Points绘制与
 // 顶点色，不建逐瓣网格、不投影、不参与碰撞。离开花道后约0.45秒平滑淡出。
 let e25FallingPetals=null,e25PetalLast=0,e25PetalBlend=0,e25PetalTime=0;
 function e25OnZijingRoad(x,y){
@@ -11180,7 +11192,7 @@ function e25OnZijingRoad(x,y){
 }
 function e25BuildFallingPetals(){
  if(e25FallingPetals)return e25FallingPetals;
- const count=80,c=document.createElement('canvas');c.width=c.height=64;
+ const count=224,c=document.createElement('canvas');c.width=c.height=64;
  const g=c.getContext('2d');g.translate(32,32);g.rotate(-.48);
  const grad=g.createLinearGradient(-18,0,20,0);
  grad.addColorStop(0,'#c85387');grad.addColorStop(.42,'#f6a6cd');grad.addColorStop(.78,'#ffe6f2');grad.addColorStop(1,'#fffafd');
@@ -11188,9 +11200,9 @@ function e25BuildFallingPetals(){
  g.strokeStyle='rgba(125,55,90,.28)';g.lineWidth=1.5;g.beginPath();g.moveTo(-17,0);g.quadraticCurveTo(2,4,18,-1);g.stroke();
  const tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=2;
  const positions=new Float32Array(count*3),colors=new Float32Array(count*3);
- const palette=[[1,.76,.87],[.94,.55,.75],[1,.87,.94],[.88,.55,.77],[1,.94,.97]];
+ const palette=[[1,.42,.65],[.94,.26,.5],[1,.69,.83],[.88,.39,.68],[1,.84,.92]];
  const geo=new T.BufferGeometry();geo.setAttribute('position',new T.BufferAttribute(positions,3));geo.setAttribute('color',new T.BufferAttribute(colors,3));
- const mat=new T.PointsMaterial({map:tex,size:.079,sizeAttenuation:true,transparent:true,opacity:0,depthWrite:false,alphaTest:.06,vertexColors:true,fog:true});
+ const mat=new T.PointsMaterial({map:tex,size:.177,sizeAttenuation:true,transparent:true,opacity:0,depthWrite:false,alphaTest:.06,vertexColors:true,fog:true});
  softenFlakes101(mat,true);mat.customProgramCacheKey=()=>'petalFade102';
  const fade=new Float32Array(count);geo.setAttribute('petalFade',new T.BufferAttribute(fade,1));
  const points=new T.Points(geo,mat);points.name='紫荆路 · 行人落花';points.frustumCulled=false;points.visible=false;points.renderOrder=3;scene.add(points);
@@ -11210,20 +11222,22 @@ function e25UpdateFallingPetals(){
  for(const tree of flowerCrownCenters){
   if(!tree.tips)continue;
   const d2=(tree.x-px)**2+(tree.z+py)**2;
-  if(d2>13*13)continue;
-  const weight=1-T.MathUtils.smoothstep(d2,81,169);
-  for(let j=0;j<tree.tips.length&&i<s.count;j+=3){
-   const x=tree.tips[j],y=tree.tips[j+1],z=tree.tips[j+2];
-   const phase=x*1.83+z*.77+j;
-   const u=(e25PetalTime*(.39+.075*Math.cos(phase))+phase%1+1)%1;
-   s.positions[3*i]=x+.115*Math.sin(phase+5*u);
-   s.positions[3*i+1]=y-.04-.74*u;
-   s.positions[3*i+2]=z+.105*Math.cos(phase-6*u);
-   s.fade[i++]=weight*Math.sin(Math.PI*u)
+  if(d2>18*18)continue;
+  const weight=1-T.MathUtils.smoothstep(d2,144,324);
+  for(let j=0;j<tree.tips.length&&i<s.count;j+=4){
+   const x=tree.tips[j],y=tree.tips[j+1],z=tree.tips[j+2],floor=tree.tips[j+3];
+   const phase=x*1.83+z*.77+j*1.73;
+   const span=y-floor-.18,rate=(.78+.22*Math.sin(phase))/span;
+   const u=(e25PetalTime*rate+phase%1+1)%1;
+   const wave=phase+12*u;
+   s.positions[3*i]=x+.29*Math.sin(wave)+.055*Math.sin(3*wave);
+   s.positions[3*i+1]=y-.12-span*u+.04*Math.cos(2*wave);
+   s.positions[3*i+2]=z+.22*Math.cos(phase-9*u);
+   s.fade[i++]=weight*T.MathUtils.smoothstep(u,0,.1)*(1-T.MathUtils.smoothstep(u,.85,1))*(.84+.16*Math.sin(3*wave))
   }
  }
  s.geo.setDrawRange(0,i);s.geo.attributes.petalFade.needsUpdate=true;
- s.geo.attributes.position.needsUpdate=true;s.mat.opacity=.72*e25PetalBlend
+ s.geo.attributes.position.needsUpdate=true;s.mat.opacity=.96*e25PetalBlend
 }
 
 // 白天强化直射光、略收低天空环境光，让树冠投影在路面有清楚的明暗层次；
