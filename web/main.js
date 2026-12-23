@@ -7,7 +7,6 @@ async function getFile(url,kind='json'){
  if(!r.ok)throw Error(url+' '+r.status);
  return r[kind]();
 }
-const blossomSeeds98=getFile('./web/data/bloom98.bin','arrayBuffer').catch(e=>{console.warn(e);return null});
 const meadow99=new T.TextureLoader().loadAsync('./web/textures/meadow99.webp').catch(err=>{
  console.warn('Lawn detail unavailable',err);return null
 });
@@ -1594,6 +1593,7 @@ function applyClimate(){
   climate.lamps.visible=day<.62;climate.bulbs.visible=day<.62;
   climate.bulbs.material.color.setRGB(1,.775,.46).multiplyScalar(1.8*(1-day))
  }
+ if(litter102)litter102.visible=season===0;
  if(bloomMat){bloomMat.visible=season===0;bloomMat.color.setScalar(.12+day*.85)}
  if(climate.petals&&climate.lastSeason!==season){
   const g=climate.petals.geometry;
@@ -2047,6 +2047,7 @@ let lastEye=new V(99999,0,0);
 // 紫荆花枝干的真实树心与世界坐标树顶。由横干最低一圈顶点自动识别，
 // 后续用于把低处外缘的一部分花序重新分配到树冠中心与树顶穹顶。
 const flowerCrownCenters=[];
+let clearOfLane102,pathTop102,litter102;
 // Shape the flowering crown in Three.js only. Apply the same continuous
 // displacement to branches and flower origins before building LODs.
 // The avenue mesh contains separate indexed tubes. Remove complete terminal
@@ -7093,20 +7094,52 @@ function waterSurface(mat){
 }
 let bloomMat;
 // Keep the loose spring sprites small when a walking camera passes through them.
-function softenFlakes101(material){
+function softenFlakes101(material,falling=false){
  material.onBeforeCompile=shader=>{
   const key='#include <logdepthbuf_vertex>';
+  if(falling)shader.vertexShader='attribute float petalFade;\n'+shader.vertexShader;
   shader.vertexShader=shader.vertexShader.replace(key,`
    gl_PointSize = min(gl_PointSize, clamp(scale * .032, 7., 18.))
     * smoothstep(.6, 1.8, -mvPosition.z);
+   ${falling?'gl_PointSize *= petalFade; if(petalFade < .04) gl_Position = vec4(2.,2.,2.,1.);':''}
    if (-mvPosition.z < .61) gl_Position = vec4(2.,2.,2.,1.);
    ${key}`);
  };
 }
-// One little-endian count + xyz triples per original street section.
-// Keep the seed local to each section so the original petal sprays line up.
-function addCrownFlakes98(buf){
- if(!buf)return;
+// Old ground petals were baked into the asphalt. Rebuild a single spring
+// mesh on the walking surface by the tree pits, after grading and curb work.
+function plantLitter102(){
+ const xyz=[],rgb=[],ix=[];
+ const palette=[0xe59caf,0xffd6dc,0xf0b5cb,0xbc8698].map(n=>new T.Color(n));
+ let seed=452391;
+ const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+ for(const tree of flowerCrownCenters){
+  for(let j=0;j<12;j++){
+   const a=6.283*random(),r=.63+.42*random();
+   const x=tree.x+r*Math.cos(a),z=tree.z+r*Math.sin(a);
+   if(!clearOfLane102(x,z,.19))continue;
+   const h=pathTop102(x,-z);if(!Number.isFinite(h))continue;
+   const angle=random()*6.283,w=.019+.018*random(),u=w*Math.cos(angle),v=w*Math.sin(angle);
+   const first=xyz.length/3,col=palette[j%palette.length];
+   for(let k=0;k<6;k++){
+    const c=Math.cos(k*Math.PI/3),s=.64*Math.sin(k*Math.PI/3);
+    const X=x+u*c-v*s,Z=z+v*c+u*s,Y=pathTop102(X,-Z);
+    if(!Number.isFinite(Y)||Math.abs(Y-h)>.007)break;
+    xyz.push(X,Y+.005,Z);rgb.push(col.r,col.g,col.b)
+   }
+   if(xyz.length!==3*(first+6)){xyz.length=rgb.length=first*3;continue}
+   for(let k=1;k<=4;k++)ix.push(first,first+k+1,first+k)
+  }
+ }
+ const g=new T.BufferGeometry();
+ g.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
+ g.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
+ g.setIndex(ix);g.computeVertexNormals();
+ litter102=new T.Mesh(g,new T.MeshStandardMaterial({vertexColors:true,roughness:.96,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));
+ litter102.name='紫荆路 · 树下落花';litter102.receiveShadow=true;
+ litter102.visible=climate.seasonId.value===0;plants.add(litter102)
+}
+function addCrownFlakes98(){
  if(!bloomMat){
   const canvas=document.createElement('canvas');canvas.width=canvas.height=64;
   let c=canvas.getContext('2d');c.translate(32,32);
@@ -7121,24 +7154,35 @@ function addCrownFlakes98(buf){
  }
  softenFlakes101(bloomMat);
  const group=new T.Group();group.name='紫荆路 · 树冠碎花';
- const dv=new DataView(buf);
- for(let offset=0;offset<buf.byteLength;){
-  const count=dv.getUint32(offset,true);offset+=4;
-  const p=new Float32Array(buf,offset,3*count);offset+=count*12;
-  const coords=new Float32Array(count*12),colors=new Uint8Array(count*12);
-  let j=0;
-  let seed=239951;function rand(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
-  const shades=[0xffdae9,0xffbfdf,0xffe3f3,0xb979a4,0xec9ccd,0xf1c0df,0xb0b37a].map(n=>new T.Color(n));
-  for(let i=0;i<count;i++){
-   for(let k=0;k<10;k++){
-    if(k>=4){rand();rand();rand();rand();continue}
-    coords[j]=p[i*3]+rand()*.92-.31;
-    coords[j+1]=p[i*3+1]+rand()*.94-.53;
-    coords[j+2]=p[i*3+2]+rand()*.93-.46;
-    const color=shades[Math.floor(rand()*shades.length)];
-    colors[j++]=Math.round(color.r*255);colors[j++]=Math.round(color.g*255);colors[j++]=Math.round(color.b*255)
+ const shades=[0xffdae9,0xffbfdf,0xffe3f3,0xb979a4,0xec9ccd,0xf1c0df].map(n=>new T.Color(n));
+ let seed=239951;
+ function rand(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
+ for(let start=0;start<flowerCrownCenters.length;start+=12){
+  const xyz=[],rgb=[];
+  for(const tree of flowerCrownCenters.slice(start,start+12)){
+   const src=tree.blooms||[],tips=[];
+   for(let j=0;j<src.length;j+=3){
+    const x=src[j],y=src[j+1],z=src[j+2];
+    if(!clearOfLane102(x,z,.41))continue;
+    if(y<tree.top-1.8)tips.push(x,y,z);
+    for(let k=0;k<3;k++){
+     const angle=rand()*6.283,r=.07+.17*rand();
+     xyz.push(x+Math.cos(angle)*r,y-.19+rand()*.28,z+Math.sin(angle)*r);
+     const color=shades[Math.floor(rand()*shades.length)];
+     rgb.push(Math.round(color.r*255),Math.round(color.g*255),Math.round(color.b*255))
+    }
    }
+   // Retain just a handful of lower flowering sprays per tree for animation.
+   const count=Math.min(6,tips.length/3);
+   tree.tips=new Float32Array(count*3);
+   for(let j=0;j<count;j++){
+    const k=Math.floor((j+rand())*tips.length/(3*count))*3;
+    tree.tips.set(tips.slice(k,k+3),j*3)
+   }
+   delete tree.blooms
   }
+  if(!xyz.length)continue;
+  const coords=new Float32Array(xyz),colors=new Uint8Array(rgb);
   const geo=new T.BufferGeometry();
   geo.setAttribute('position',new T.BufferAttribute(coords,3));
   geo.setAttribute('color',new T.BufferAttribute(colors,3,true));
@@ -11123,7 +11167,7 @@ function e25BuildHybridFoliageGeometry(src,midSrc){
 
 const e25BauhiniaTwigs=0;
 
-// 紫荆路步行落花：仅当人物位于两排紫荆树之间时启用。80枚花瓣在人物周围
+// 紫荆路步行落花：仅当人物位于两排紫荆树之间时启用。最多80枚花瓣在花枝附近
 // 的固定世界坐标窗口内下落，离开树冠上限后循环；使用单次Points绘制与
 // 顶点色，不建逐瓣网格、不投影、不参与碰撞。离开花道后约0.45秒平滑淡出。
 let e25FallingPetals=null,e25PetalLast=0,e25PetalBlend=0,e25PetalTime=0;
@@ -11147,38 +11191,38 @@ function e25BuildFallingPetals(){
  const palette=[[1,.76,.87],[.94,.55,.75],[1,.87,.94],[.88,.55,.77],[1,.94,.97]];
  const geo=new T.BufferGeometry();geo.setAttribute('position',new T.BufferAttribute(positions,3));geo.setAttribute('color',new T.BufferAttribute(colors,3));
  const mat=new T.PointsMaterial({map:tex,size:.079,sizeAttenuation:true,transparent:true,opacity:0,depthWrite:false,alphaTest:.06,vertexColors:true,fog:true});
- softenFlakes101(mat);
+ softenFlakes101(mat,true);mat.customProgramCacheKey=()=>'petalFade102';
+ const fade=new Float32Array(count);geo.setAttribute('petalFade',new T.BufferAttribute(fade,1));
  const points=new T.Points(geo,mat);points.name='紫荆路 · 行人落花';points.frustumCulled=false;points.visible=false;points.renderOrder=3;scene.add(points);
- e25FallingPetals={count,points,positions,colors,geo,mat,baseX:new Float32Array(count),baseZ:new Float32Array(count),speed:new Float32Array(count),phase:new Float32Array(count),sway:new Float32Array(count),amp:new Float32Array(count),top:new Float32Array(count),life:new Float32Array(count),seed:0x51f15e};
+ e25FallingPetals={count,points,positions,colors,geo,mat,fade};
  for(let i=0;i<count;i++){const p=palette[i%palette.length];colors[i*3]=p[0];colors[i*3+1]=p[1];colors[i*3+2]=p[2]}
  return e25FallingPetals
-}
-function e25ResetPetal(s,i,scatter){
- s.seed=(Math.imul(s.seed,1664525)+1013904223)>>>0;const a=s.seed/4294967296;
- s.seed=(Math.imul(s.seed,1664525)+1013904223)>>>0;const b=s.seed/4294967296;
- s.seed=(Math.imul(s.seed,1664525)+1013904223)>>>0;const c=s.seed/4294967296,d=s.seed>>>0;
- const angle=a*Math.PI*2,radius=Math.sqrt(b)*5.75,floor=ground+.035;
- s.baseX[i]=px+Math.cos(angle)*radius;s.baseZ[i]=-py+Math.sin(angle)*radius;
- s.top[i]=Math.max(ground+6.1,height(px,py)+6.15+c*.95);s.life[i]=scatter?floor+c*(s.top[i]-floor):s.top[i];
- s.speed[i]=.58+.42*(d/4294967296);s.phase[i]=a*19+b*7;s.sway[i]=1.1+1.65*c;s.amp[i]=.12+.30*a
 }
 function e25UpdateFallingPetals(){
  const now=performance.now(),dt=Math.min(.06,Math.max(0,(now-e25PetalLast)/1000));e25PetalLast=now;
  const s=e25FallingPetals||(playing?e25BuildFallingPetals():null);if(!s)return;
  const inside=playing&&climate.seasonId.value===0&&!hall&&!atlas?.open&&e25OnZijingRoad(px,py),target=inside?1:0;
- if(target&&e25PetalBlend<=.001)for(let i=0;i<s.count;i++)e25ResetPetal(s,i,true);
  e25PetalBlend+=(target-e25PetalBlend)*(1-Math.exp(-dt*(target?5.5:8)));
  s.points.visible=e25PetalBlend>.012;
  if(!s.points.visible){s.mat.opacity=0;return}
- e25PetalTime+=dt*s.mat.opacity;
- for(let i=0;i<s.count;i++){
-  let dx=s.baseX[i]-px,dz=s.baseZ[i]+py;
-  if(dx*dx+dz*dz>8.2*8.2||s.life[i]<=ground+.035){e25ResetPetal(s,i,false);dx=s.baseX[i]-px;dz=s.baseZ[i]+py}
-  s.life[i]-=s.speed[i]*dt;
-  if(s.life[i]<ground+.035)s.life[i]=s.top[i]-(ground+.035-s.life[i]);
-  const sw=Math.sin(e25PetalTime*s.sway[i]+s.phase[i])*s.amp[i];
-  s.positions[i*3]=s.baseX[i]+sw;s.positions[i*3+1]=s.life[i];s.positions[i*3+2]=s.baseZ[i]+Math.cos(e25PetalTime*.73*s.sway[i]+s.phase[i])*s.amp[i]*.55
+ e25PetalTime+=dt;
+ let i=0;
+ for(const tree of flowerCrownCenters){
+  if(!tree.tips)continue;
+  const d2=(tree.x-px)**2+(tree.z+py)**2;
+  if(d2>13*13)continue;
+  const weight=1-T.MathUtils.smoothstep(d2,81,169);
+  for(let j=0;j<tree.tips.length&&i<s.count;j+=3){
+   const x=tree.tips[j],y=tree.tips[j+1],z=tree.tips[j+2];
+   const phase=x*1.83+z*.77+j;
+   const u=(e25PetalTime*(.39+.075*Math.cos(phase))+phase%1+1)%1;
+   s.positions[3*i]=x+.115*Math.sin(phase+5*u);
+   s.positions[3*i+1]=y-.04-.74*u;
+   s.positions[3*i+2]=z+.105*Math.cos(phase-6*u);
+   s.fade[i++]=weight*Math.sin(Math.PI*u)
+  }
  }
+ s.geo.setDrawRange(0,i);s.geo.attributes.petalFade.needsUpdate=true;
  s.geo.attributes.position.needsUpdate=true;s.mat.opacity=.72*e25PetalBlend
 }
 
@@ -11495,15 +11539,15 @@ async function e25EnableVisuals(){
  riverside43();resetSchoolSteps69();seatRoads48();paintRoads30(await lanes30Promise);
  e25ImproveLakeReflection();
  // The web export stores loose ground petals as individual quads and hexagon fans.
- // Thin complete faces before creating the walk tiles, leaving the crown meshes alone.
+ // Remove the baked layer before tiling. The animated crown meshes stay intact.
  for(const [name,o] of Object.entries(objects)){
   const sides=name==='行道树 · 湖岸 · 山林.002'?8:/^紫荆(路|花大道) · 盛花 /.test(name)?4:0;
   if(!sides)continue;
   const g=o.geometry,ix=g?.index?.array,stride=sides===8?18:6;
   if(!ix||ix.length*sides!==g.attributes.position.count*stride||ix.length%stride)continue;
-  g.setIndex(new T.BufferAttribute(ix.filter((_,i)=>Math.floor(i/stride)%2===0),1))
+  g.setIndex([])
  }
- addCrownFlakes98(await blossomSeeds98);e25BuildFallingPetals();
+ plantLitter102();addCrownFlakes98();e25BuildFallingPetals();
 
  finishStreets33();
  e25RepairCanteenFront(await frontages99);buildVolumes();
@@ -11980,6 +12024,8 @@ function balanceCrown28(ids,center,p,tree,variety,rand){
   const retain=Math.min(.24,.38/Math.sqrt(min+.001));
   p[m]=x+(p[m]-x)*retain;p[m+1]=y+(p[m+1]-y)*retain;p[m+2]=z+(p[m+2]-z)*retain;
   clearShades28(p,m);
+  // Use the final instanced blossom positions, after slope and lamp adjustments.
+  (center.blooms??=[]).push(p[m],p[m+1],p[m+2]);
   flowerCrownRefill.moved++;
   if(h>.6)flowerCrownRefill.apex++;
   if(r<1.25)flowerCrownRefill.core++
@@ -14256,6 +14302,27 @@ function seatRoads48(){
   return isFinite(z)?z+.012:h
  }
  patch(objects['正德广场与中心轴线'],48);
+ // Conservative padded triangle edges. Only queried while preparing spring meshes.
+ pathTop102=(x,y)=>sample(x,y)?.[1];
+ clearOfLane102=(x,z,pad)=>{
+  const y=-z;
+  for(let i=Math.floor((x-pad)/8);i<=Math.floor((x+pad)/8);i++)
+   for(let j=Math.floor((y-pad)/8);j<=Math.floor((y+pad)/8);j++){
+    const bin=floorBins.get(key(i,j));if(!bin)continue;
+    for(const code of bin){
+     if((code&3)!==3)continue;
+     const id=code>>>2,p=roads87.pages[id>>>14],k=(id&16383)*9;
+     let outside=false;
+     for(let a=k;a<k+9;a+=3){
+      const b=a===k+6?k:a+3,u=p[b]-p[a],v=p[b+1]-p[a+1];
+      const cross=u*(y-p[a+1])-v*(x-p[a]);
+      if(cross<0&&cross*cross>pad*pad*(u*u+v*v)){outside=true;break}
+     }
+     if(!outside)return false
+    }
+   }
+  return true
+ };
  laneHeight48=(x,y)=>{
   const h=sample(x,y)?.[3];
   if(isFinite(h))return h
