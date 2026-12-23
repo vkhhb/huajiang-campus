@@ -59,7 +59,7 @@ export function milkFrog(parent){
   _d.subVectors(b,a);o.position.lerpVectors(a,b,.5);o.scale.y=_d.length()/2+cap;
   o.quaternion.setFromUnitVectors(up,_d.normalize())
  }
- function pose(body,limbs,amount,step,ride,sit,fall,tuck,land){
+ function pose(body,limbs,amount,step,ride,sit,fall,tuck,land,gesture,poseHand){
   torso.position.copy(body.position);torso.position.y-=ride||sit?.04:.39;
   torso.rotation.copy(body.rotation);torso.rotation.x*=.63;
   torso.rotation.z+=.053*amount*Math.sin(step);
@@ -88,6 +88,7 @@ export function milkFrog(parent){
     b.lerp(elbow,weight);hand.position.lerp(wrist,weight);
     hand.rotation.x=weight*src.hand.rotation.x;hand.rotation.y=-s*weight*1.35
    }else hand.rotation.set(0,0,0);
+   poseHand(j,b,hand.position,gesture,true);
    span(upper,a,b,.086);span(lower,b,hand.position,.023)
   }
  }

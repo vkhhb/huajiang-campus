@@ -1,6 +1,7 @@
-import {createCamera} from './camera.js?v=852889c040ef';
+import {createCamera} from './camera.js?v=855a05be661e';
+import {poseHand} from './selfie.js?v=76763d0b816e';
 
-import {milkFrog} from './milkfrog.js';
+import {milkFrog} from './milkfrog.js?v=2cb00081d06c';
 import * as T from './vendor/three.js';
 import {OrbitControls} from './vendor/OrbitControls.js';
 async function getFile(url,kind='json'){
@@ -7497,7 +7498,11 @@ function makeAvatar(){
  piece(head,'ball',hair,0,.024,.09,.296,.226,.188);
  for(let i=-2;i<3;i++)piece(head,'ball',hair,i*.052,.128,-.106,.112,.101+.028*Math.cos(i*4),.113,i*.1);
  piece(head,'ball',hair,0,.153,.01,.308,.156,.305);
- piece(head,'ball',0xb06452,0,-.051,-.154,.049,.01,.009);
+ const mouth=piece(head,'ball',0xb06452,0,-.051,-.154,.049,.01,.009);
+ const smile=new T.Mesh(new T.TubeGeometry(new T.QuadraticBezierCurve3(
+  new V(-.035,-.038,-.146),new V(0,-.069,-.156),new V(.035,-.038,-.146)
+ ),12,.0053,7,false),mouth.material);
+ smile.visible=false;head.add(smile);
  for(let s of [-1,1]){
   piece(head,'ball',hair,.057*s,.026,-.148,.024,.032,.018);
   piece(head,'ball',skin,.143*s,.012,.005,.04,.071,.044);
@@ -7608,11 +7613,20 @@ function makeAvatar(){
   body.position.set(sway,hip,(resting||aboard)?-.016:riding?(pedalling?.16:.13*cycleScale):0);
   const torsoX=-.21*land-.095*tuck+((resting||aboard)?-.08:riding?-.17:-.021-(.036+.195*jog)*amount)+(fs?impact*(.12-.055*crouch)+.145*crouch:0);
   body.rotation.set(torsoX,-wave*amount*(.095+.077*jog)+push*.055,-.038*amount*Math.sin(step)-lean*.088+impact*.065);
+  const selfie=!previewPose&&active&&kit76.tool==='camera'&&kit76.camera.selfie&&!shore74.wet;
+  const gesture=selfie?kit76.camera.gesture:'';
   const glance=angleDelta(yaw+orbit-bodyHeading);
   const glanceLimit=riding?.68:1.08;
   const gaze=clamp(glance,-glanceLimit,glanceLimit)*(1-T.MathUtils.smoothstep(Math.abs(glance),2.16,Math.PI));
-  look+=(gaze-look)*smoothing;
+  if(selfie)look=0;else look+=(gaze-look)*smoothing;
   head.rotation.set(-body.rotation.x*.81-pivotRig.rotation.x*.78+.014*Math.sin(2*step)*amount+(fs?impact*.2+crouch*.11:0),-look-.56*body.rotation.y,-body.rotation.z*.65);
+  smile.visible=!!gesture;mouth.visible=!smile.visible;
+  if(selfie){
+   head.rotation.y=-body.rotation.y;
+   head.rotation.x-=clamp(pitch,-.32,.75)*.51;
+   if(gesture==='peace')head.rotation.z+=.115;
+   if(gesture==='wave')head.rotation.z-=.064
+  }
   for(const j of limbs){
    const {s,u,l,hand,thigh,shin,foot}=j;
    const phase=step+(s<0?Math.PI:0),g=footCycle(phase,jog,amount);
@@ -7664,14 +7678,16 @@ function makeAvatar(){
     end.copy(grip).addScaledVector(el.clone().sub(grip).normalize(),.03)
    }
    if((resting||aboard)){el.set(.218*s,.181,-.095);end.set(.139*s,.102,-.348)}
-   hand32(s,el,end);j.shoulder.position.copy(sh);j.elbow.position.copy(el);
+   hand32(s,el,end);
+   poseHand(j,el,end,human.visible?gesture:'');
+   j.shoulder.position.copy(sh);j.elbow.position.copy(el);
    poseLink(u,sh,el);poseLink(l,el,end);
    hand.position.copy(end).addScaledVector(end.clone().sub(el).normalize(),.03);
    hand.rotation.x=-fore;
    j.thumb.position.copy(hand.position).add(new V(-.034*s,.006,-.026))
   }
   waterPose74(body,head,limbs);pose76(limbs);
-  if(frog.root.visible)frog.pose(body,limbs,shore74.wet||shore74.cast?1:amount,step,riding,resting||aboard,fs,tuck,land)
+  if(frog.root.visible)frog.pose(body,limbs,shore74.wet||shore74.cast?1:amount,step,riding,resting||aboard,fs,tuck,land,gesture,poseHand)
  }
 }
 function characterCards(){
@@ -8086,7 +8102,7 @@ const guide77={
  web:'面向高处按住 G 或左键发射蛛丝，空格收绳，松手滑翔。',
  bat:'按 G 或点击挥棍击球。离开球场后自动配备训练球。',
  rod:'靠近水面确认装备即可抛竿，咬钩后按 P 收竿。',
- camera:'V 切换风景和自拍，拖动取景，滚轮变焦。G 拍照，O 查看本机相册。',
+ camera:'V 切换自拍，1–4 选姿势，滚轮变焦。G 拍照，O 查看相册。',
  torch:'按 G 开关照明，拖动视角调整光束方向。',
  apc:'W 加速，S 倒车，A / D 转向，空格刹车，停稳按 F 下车。',
  tank:'W / S 行驶，A / D 转向，鼠标转炮塔，G 发射演习弹，空格刹车，F 下车。',

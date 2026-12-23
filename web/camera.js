@@ -71,6 +71,14 @@ body.hjShooting>:not(.hjScene):not(#hjCamera):not(#hjAlbum):not(#kit76){display:
 #hjCamera .mode{display:flex;gap:3px;padding:4px;border-radius:28px;background:#122125d9}
 #hjCamera .mode button{background:none;font-weight:650;padding:7px 16px}
 #hjCamera .mode [aria-pressed=true]{color:#412404;background:#ffbd77}
+#hjCamera .poses{position:absolute;top:max(18px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:2px;background:#122125d9;border-radius:26px;padding:4px}
+#hjCamera .poses button{padding:7px 13px;font-weight:600;background:none}
+#hjCamera .poses button:hover{background:#ffffff24}
+#hjCamera .poses [aria-pressed=true]{background:#ffbd77;color:#412404}
+#hjCamera .poses span{font:600 11px system-ui;opacity:.72;margin-right:5px}
+@media(max-width:800px){#hjCamera .poses{top:calc(max(18px,env(safe-area-inset-top)) + 50px)}#hjCamera .poses button{padding:6px 10px}}
+@media(max-width:520px),(max-height:520px){#hjCamera .poses span{display:none}}
+@media(max-height:520px) and (min-width:680px){#hjCamera .poses{top:10px}}
 #hjCamera .bottom{position:absolute;left:50%;bottom:max(17px,env(safe-area-inset-bottom));transform:translateX(-50%);text-align:center}
 #hjCamera .strip{display:flex;align-items:center;gap:20px;justify-content:center}
 #hjCamera .strip>button:not(.release){width:80px;padding:9px 6px}
@@ -107,6 +115,7 @@ export function createCamera({canvas,mode,zoom,exit,reset}){
  const hud=document.createElement('div'),album=document.createElement('dialog');
  hud.id='hjCamera';hud.hidden=true;album.id='hjAlbum';album.setAttribute('aria-label','校园相册');
  hud.innerHTML=`<div class="top"><div class="mode"><button>风景</button><button>自拍</button></div><button class="leave">退出 Esc</button></div>
+  <div class="poses" role="group" aria-label="自拍姿势" hidden></div>
   <div class="finder"></div><output hidden aria-live="polite"></output>
   <div class="bottom"><div class="strip"><button class="photos">相册 O</button><button class="release" aria-label="拍照" title="拍照 G"></button><button class="zoom">1×</button></div>
   <div class="help">拖动取景　V 切换镜头　G 拍照　滚轮变焦</div></div>`;
@@ -121,7 +130,23 @@ export function createCamera({canvas,mode,zoom,exit,reset}){
  function message(text){
   toast.hidden=false;toast.textContent=text;clearTimeout(timer);timer=setTimeout(()=>toast.hidden=true,3000)
  }
+ const poses=hud.querySelector('.poses');
+ const options=[['','自然'],['peace','比耶'],['wave','挥手'],['double','双手比耶']];
+ let chosen=0;
+ function choose(i){
+  chosen=i;
+  if(poses.contains(document.activeElement))document.activeElement.blur();
+  Array.from(poses.children).forEach((b,k)=>b.setAttribute('aria-pressed',String(k===i)))
+ }
+ options.forEach(([,name],i)=>{
+  const b=document.createElement('button');
+  b.innerHTML='<span aria-hidden="true">'+(i+1)+'</span>'+name;
+  b.setAttribute('aria-keyshortcuts',String(i+1));
+  b.onclick=()=>choose(i);poses.append(b)
+ });
+ choose(0);
  function switchMode(value){
+  poses.hidden=!value;
   selfie=value;buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===Number(value))));
   mode(value);setZoom(0)
  }
@@ -212,6 +237,7 @@ export function createCamera({canvas,mode,zoom,exit,reset}){
  hud.querySelector('.zoom').onclick=()=>setZoom((level+1)%levels.length);
  hud.querySelector('.leave').onclick=exit;hud.querySelector('.photos').onclick=open;shutter.onclick=release;
  return {
+  get gesture(){return selfie?options[chosen][0]:''},
   get selfie(){return selfie},get browsing(){return album.open},
   start(){document.body.classList.add('hjShooting');hud.hidden=false;toast.hidden=true;switchMode(false)},
   stop(){
@@ -229,7 +255,8 @@ export function createCamera({canvas,mode,zoom,exit,reset}){
     else if(e.code==='KeyO')close();
     else if(index>=0&&e.code==='ArrowRight')detail(index+1);
     else if(index>=0&&e.code==='ArrowLeft')detail(index-1)
-   }else if(e.code==='KeyV')switchMode(!selfie);
+   }else if(selfie&&/^(Digit|Numpad)[1-4]$/.test(e.code))choose(Number(e.code.slice(-1))-1);
+   else if(e.code==='KeyV')switchMode(!selfie);
    else if(e.code==='KeyG'||e.code==='Space'||e.code==='Enter')release();
    else if(e.code==='KeyO')open();
    else if(e.code==='Escape')exit();
