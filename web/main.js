@@ -8,6 +8,9 @@ async function getFile(url,kind='json'){
  return r[kind]();
 }
 const blossomSeeds98=getFile('./web/data/bloom98.bin','arrayBuffer').catch(e=>{console.warn(e);return null});
+const meadow99=new T.TextureLoader().loadAsync('./web/textures/meadow99.webp').catch(err=>{
+ console.warn('Lawn detail unavailable',err);return null
+});
 const lanes30Promise=getFile('./web/data/lanes30.json').catch(e=>{console.warn(e);return [[],[]]});
 const modelParts=[["campus-e0b2b92152487f87.bin", 12582912], ["campus-7eae46eb5ab8bbf6.bin", 12582912], ["campus-1f70336c55bdf724.bin", 12582912], ["campus-eb1476eb8ca37563.bin", 9120391]];
 let partIndex=0;
@@ -3353,7 +3356,11 @@ function springTrees(){
 
 // The two terrain layers share metre-based texture coordinates. The navigation
 // raster and ground triangles are read-only; blades never change collision.
-function setupLawns(){
+function setupLawns(meadow){
+ if(meadow){
+  meadow.wrapS=meadow.wrapT=T.RepeatWrapping;
+  meadow.colorSpace=T.SRGBColorSpace;meadow.anisotropy=4
+ }
  const canvas=document.createElement('canvas');
  canvas.width=canvas.height=512;
  const ctx=canvas.getContext('2d');
@@ -3416,11 +3423,11 @@ function setupLawns(){
     }
   }
   o.geometry.setAttribute('lawnKind',new T.BufferAttribute(kind,1));
-  fresh.customProgramCacheKey=()=>'huajiang-lawn-98';
+  fresh.customProgramCacheKey=()=>'huajiang-meadow-99';
   fresh.onBeforeCompile=s=>{
-   Object.assign(s.uniforms,{grassTint:climate.grass,grassNoise:{value:study.noise},grassFibre:{value:fibre},zones:{value:zoneTex}});
+   Object.assign(s.uniforms,{grassTint:climate.grass,grassNoise:{value:study.noise},grassFibre:{value:fibre},zones:{value:zoneTex},meadowMap:{value:meadow||fibre}});
    s.vertexShader='attribute float lawnKind; varying vec3 turf;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nturf=vec3(position.xz,lawnKind);');
-   s.fragmentShader='varying vec3 turf; uniform vec3 grassTint;uniform sampler2D grassNoise,grassFibre,zones;\n'+s.fragmentShader.replace('#include <normal_fragment_maps>',`
+   s.fragmentShader='varying vec3 turf; uniform vec3 grassTint;uniform sampler2D grassNoise,grassFibre,zones,meadowMap;\n'+s.fragmentShader.replace('#include <normal_fragment_maps>',`
     #include <normal_fragment_maps>
     if(turf.z<.5){
      float fleck=texture2D(grassNoise,turf.xy*.13).r;
@@ -3446,18 +3453,20 @@ function setupLawns(){
      vec3 base=mix(vec3(.112,.265,.050),vec3(.383,.539,.118),lightness);
      base=mix(base,mix(vec3(.112,.247,.063),vec3(.322,.475,.142),lightness),managed*.87);
      base=mix(base,mix(vec3(.070,.227,.061),vec3(.343,.541,.096),lightness),bank);
-     vec2 row=vec2(.84,.542);
-     float rows=dot(p,row)*.81;
-     float stripe=tanh(2.5*sin(rows))*(1.-smoothstep(.55,2.3,fwidth(rows)));
-     float trim=(1.-bank)*(.45+.55*managed);
-     float detail=.34*(tuft-.5)+.32*(grain-.5)+.98*leaf+.76*bits;
-     diffuseColor.rgb=base*grassTint*(1.+detail+.097*trim*stripe)*(1.-zone.b*.53);
+     // World-space grass stays continuous across cells, even above the blade LOD.
+     vec3 turfA=texture2D(meadowMap,p/11.2).rgb;
+     vec3 turfB=texture2D(meadowMap,mat2(.8,.6,-.6,.8)*p/25.4).rgb;
+     vec3 sod=mix(turfA,turfB,.31);
+     float detail=.22*(tuft-.5)+.23*(grain-.5)+.64*leaf+.52*bits;
+     vec3 field=mix(base,sod*vec3(1.16,1.21,1.37),${meadow?'.68':'0.'});
+     diffuseColor.rgb=field*grassTint*(1.+detail+.21*(grassPatch-.5))*(1.-zone.b*.53);
      roughnessFactor=.97;
      normal=normalize(normal+vec3(dFdx(detail),dFdy(detail),0.)*.27);
     }
    `)
   };
-  study.materials.push({o,orig,fresh});o.material=fresh
+  // Turf is a surface material in both lighting modes.
+  o.material=fresh
  }
  site.soil=soil;
  function soil(x,z,walk=false){
@@ -3583,10 +3592,11 @@ function setupLawns(){
  study.turf=grass;
  study.growGrass=()=>{
   const {x,y,z}=cam.position;
-  const activeTurf=study.enabled&&playing&&!hall&&!indoor&&y<22&&plants.visible;
+  const activeTurf=!hall&&!indoor&&y<22&&plants.visible&&(playing||controls.getDistance()<32);
   if(grass.visible!==activeTurf)lastEye.set(1e9,1e9,1e9);
   grass.visible=activeTurf;
   if(!grass.visible||Math.hypot(prevX-x,prevZ-z)<1.85)return;
+  if(!navMap)makeMap();
   grass.count=0;prevX=x;prevZ=z;
   const spacing=.35,cell=12;
   const ix=Math.floor(x/(spacing*cell)),iz=Math.floor(z/(spacing*cell));
@@ -3938,7 +3948,7 @@ async function initStudy(){
  trimPath31();setupLake();traffic();campusSurfaces();
  life.wood=batch(new T.CylinderGeometry(.54,1,1,6),16500);
  life.wood.castShadow=false;
- setupBanks();setupLawns();finishCampus();
+ setupBanks();setupLawns(await meadow99);finishCampus();
  await loadingPhase('正在连接道路与人行道…');
  await loadingPhase('正在检查通行区域…');initContact();prepareWalkDetail();
  $('compare').onclick=()=>{
