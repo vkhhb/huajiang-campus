@@ -523,8 +523,10 @@ function addSky(){
    void main(){
     vec3 rd=normalize(ray);
     float h=max(0.,rd.y),s=max(0.,dot(rd,sunPos));
-    vec3 col=mix(vec3(.70,.77,.89),vec3(.052,.154,.409),smoothstep(0.,.87,pow(h,.57)));
+    vec3 col=mix(vec3(.63,.80,.965),vec3(.072,.333,.774),smoothstep(0.,.59,pow(h,.63)));
+    col=mix(col,vec3(.015,.134,.532),smoothstep(.25,.92,h));
     col+=vec3(.91,.79,.59)*(.21*pow(s,9.)+.55*pow(s,160.)+1.9*smoothstep(.99965,.99993,s));
+    float density94=0.,lit94=0.;
     if(h>.004){
      vec2 uv=rd.xz*vec2(1.62,1.94)/(h+.086)+vec2(23.24,4.3);
      float f=cloud(uv);
@@ -533,25 +535,45 @@ function addSky(){
       float edge=cloud(uv+sunPos.xz*.18);
       float lit=clamp(.74+2.18*(f-edge)-1.59*(f-.6),0.,1.);
       vec3 tint=mix(vec3(.378,.476,.656),vec3(1.,.99,.961),lit);
+      density94=density;lit94=lit;
       col=mix(col,tint+vec3(.31,.23,.156)*pow(s,11.),density);
      }
     }
 // skyLight = daylight, twilight, cloud cover, rain
 float day=skyLight.x,warm=skyLight.y,overcast=skyLight.z;
-vec3 duskTint=mix(vec3(1.,.49,.42),vec3(1.,.336,.128),evening);
-float facing=pow(s,3.);
-float fringe=exp(-h*5.3);
-vec3 afterglow=mix(vec3(.28,.36,.52),mix(vec3(.89,.71,.69),duskTint,.77*facing),fringe);
+// Colour the existing cloud banks from below. Sunward wisps hold their
+// highlights above the skyline while the opposite horizon stays cooler.
 float wisps=cloud(rd.xz*vec2(3.4,11.)/(.31+h)+rd.y*3.);
-afterglow+=vec3(.41,.275,.18)*smoothstep(.39,.73,wisps)*fringe*(.34+facing);
 vec3 clouds=mix(vec3(.26,.34,.43),vec3(.79,.806,.842),clamp(wisps+.41-h*.9,0.,1.));
-col=mix(col,afterglow+vec3(1.,.58,.29)*pow(s,52.)*.6,warm*.89);
+float twilight=smoothstep(.008,.97,warm);
+if(twilight>0.){
+ float facing=smoothstep(-.65,1.,dot(rd.xz,sunPos.xz));
+ float low=1.-smoothstep(.09,.46,h);
+ float veil=smoothstep(.37,.72,wisps);
+ float belt=1.-smoothstep(.18,.70,h);
+ vec3 zenith=mix(vec3(.045,.115,.365),vec3(.031,.056,.242),evening);
+ vec3 lilac=mix(vec3(.53,.211,.398),vec3(.417,.108,.28),evening);
+ vec3 amber=mix(vec3(1.15,.367,.198),vec3(1.34,.222,.048),evening);
+ vec3 horizon=mix(vec3(.69,.33,.32),amber,facing);
+ vec3 sky=mix(zenith,lilac,belt*(.44+.34*facing));
+ sky=mix(sky,horizon,low*(.61+.36*facing));
+ vec3 peach=mix(vec3(1.36,.52,.33),vec3(1.62,.34,.094),evening);
+ vec3 shade=mix(zenith*1.12,vec3(.44,.175,.213),low);
+ float scatter=belt*(.38+.62*facing);
+ vec3 underside=mix(shade,peach,scatter*(.28+.72*lit94));
+ sky=mix(sky,underside,density94*.87);
+ sky+=peach*(.065+.34*scatter)*veil*(1.-.83*density94);
+ sky+=vec3(1.,.62,.20)*(.26*pow(s,9.)+.68*pow(s,68.)+1.45*pow(s,450.)+2.8*smoothstep(.99965,.99993,s))*(1.-.67*density94);
+ col=mix(col,sky,twilight*.97);
+ clouds=mix(clouds,mix(shade,underside,.72),twilight*.70*(1.-skyLight.w));
+}
 col=mix(col,clouds*(1.-skyLight.w*.53),overcast);
+
 vec2 grid=rd.xz/(.2+h)*267.;
 float star=step(.996,noise2(floor(grid)))*(1.-smoothstep(.02,.32,length(fract(grid)-.5)));
 vec3 night=mix(vec3(.035,.061,.125),vec3(.003,.007,.029),smoothstep(0.,.61,h));
 night+=vec3(.6,.72,1.)*(star*(1.-warm)*smoothstep(.04,.3,h)+.23*smoothstep(.99952,.99968,s)+.045*pow(s,83.))*(1.-overcast);
-col=mix(night,col,max(day,.73*warm));
+col=mix(night,col,max(day,(.73+.13*twilight*(1.-overcast))*warm));
 col=mix(col,mix(vec3(.186,.23,.277),vec3(.66,.735,.79),day),mist*.58);
 
     // Distant landscape belongs to the sky only. It fades away above the campus.
@@ -562,6 +584,7 @@ col=mix(col,mix(vec3(.186,.23,.277),vec3(.66,.735,.79),day),mist*.58);
      float nearPeak=.012+.137*cloud(a*8.7+14.);
      float crags=cloud(a*39.+vec2(rd.y*32.,rd.y*16.));
      vec3 haze=mix(vec3(.192,.323,.425),vec3(.494,.64,.707),.47*crags+.34*(1.-h));
+     haze=mix(haze,mix(vec3(.61,.35,.44),vec3(.77,.28,.26),evening),twilight*(1.-overcast)*(.32+.5*s));
      col=mix(col,haze*(.045+.955*day)*(1.-warm*.47),fade*(1.-smoothstep(farPeak-.003,farPeak+.002,rd.y)));
      col=mix(col,mix(vec3(.093,.239,.264),vec3(.281,.472,.464),crags)*(.046+.954*day)*(1.-warm*.51),fade*(1.-smoothstep(nearPeak-.001,nearPeak+.002,rd.y)));
     }
@@ -1626,7 +1649,7 @@ function weatherFrame(now){
  const [day,warm,cloud,rain]=climate.sky.value.toArray();
  const density=(playing?.00165:.00082)+.0006*cloud+.0022*rain+.0064*climate.haze.value;
  scene.fog.density=Math.min(density,.24/Math.max(1,cam.position.y));
- scene.fog.color.setHex(0xbfd4e4).lerp(new T.Color(0xb3a8a7),warm*(1-cloud)).lerp(new T.Color(0x818e9b),rain*.74).lerp(new T.Color(0xcbd8e4),climate.snowLevel.value*.72).lerp(new T.Color(0x172746),1-day)
+ scene.fog.color.setHex(0xbfd4e4).lerp(new T.Color(climate.evening.value?0xf89a77:0xf4aeab),warm*(1-cloud)).lerp(new T.Color(0x818e9b),rain*.74).lerp(new T.Color(0xcbd8e4),climate.snowLevel.value*.72).lerp(new T.Color(0x172746),1-day)
  climate.fog.value.set(scene.fog.color.r,scene.fog.color.g,scene.fog.color.b,scene.fog.density)
 }
 

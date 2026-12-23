@@ -1,6 +1,6 @@
 <!DOCTYPE html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>花江校区-3D版</title>
 <link rel="preload" as="image" href="./web/textures/campus-flight.jpg">
-<link rel="stylesheet" href="./web/style.css?v=0b1be7ea970a">
+<link rel="stylesheet" href="./web/style.css?v=6cfe3004101a">
 
 <main id="profileSetup" style="grid-template-rows:minmax(min-content,1fr) auto;row-gap:12px;padding-bottom:max(12px,env(safe-area-inset-bottom))" class="profile-setup" aria-labelledby="profileTitle">
  <div class="profile-aurora"></div><i class="profile-orb o1"></i><i class="profile-orb o2"></i><i class="profile-orb o3"></i><i class="profile-orb o4"></i>
@@ -108,7 +108,7 @@
  function loadCampus(){
 
   if(loaded)return;loaded=true;
-  const script=document.createElement('script');script.type='module';script.src='./web/main.js?v=0b1be7ea970a';script.dataset.campus='1';
+  const script=document.createElement('script');script.type='module';script.src='./web/main.js?v=6cfe3004101a';script.dataset.campus='1';
   function failed(){
    const msg='加载未完成，请检查网络及 WebGL 2 支持，刷新后重试。';
    init.textContent=msg;
