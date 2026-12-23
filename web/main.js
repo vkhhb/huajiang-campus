@@ -1,3 +1,4 @@
+import {createCamera} from './camera.js?v=852889c040ef';
 
 import {milkFrog} from './milkfrog.js';
 import * as T from './vendor/three.js';
@@ -7939,10 +7940,21 @@ const tools76=[
  ['web','蛛丝滑翔服','挂住建筑摆荡','M2 5l10 5L22 5l-4 13-6 3-6-3L2 5zm0 0 10 16L22 5M12 10v11M4 12l8 3 8-3'],
  ['bat','练习棍','挥击训练球','M2 20l2 2 6-7 11-9q3-4-2-5L9 13l-7 7zm5-4 2 2M16 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0'],
  ['rod','钓鱼竿','岸边抛竿与收线','M3 22Q6 3 20 3v14a3 3 0 0 1-6 0l2 1M5 16l4 1M6 13l4 1'],
- ['torch','手电筒','照亮夜间道路','M4 3h12v4l-3.5 4v10h-5V11L4 7V3zm0 4h12m-8 5h4m7-9 3-1m-3 4h3']
+ ['torch','手电筒','照亮夜间道路','M4 3h12v4l-3.5 4v10h-5V11L4 7V3zm0 4h12m-8 5h4m7-9 3-1m-3 4h3'],
+ ['camera','相机','拍摄风景和自拍','M3 6h4l2-3h6l2 3h4v14H3zM16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0M18 9h1']
 ];
 function setupKit76(){
  const K=kit76,style=document.createElement('style');
+ K.camera=createCamera({
+  canvas:r.domElement,
+  mode(selfie){first=!selfie;pitch=selfie?.13:.025;followDistance=0;refreshHud()},
+  zoom(value){
+   cam.fov=2*Math.atan(Math.tan(K.savedPhoto.fov*Math.PI/360)/value)*180/Math.PI;
+   cam.updateProjectionMatrix()
+  },
+  exit:()=>select76(''),
+  reset(){keys={};stick={x:0,y:0};drag=null;walkingInput=null;speed=0;last=performance.now()}
+ });
  style.textContent=`
  #kit76{--orange:#ed640f;--tan:#ffe6cf;width:min(888px,95vw);max-width:none;box-sizing:border-box;max-height:93vh;overflow:auto;background:#fff;border:1px solid #fff;border-radius:26px;padding:0;box-shadow:0 24px 90px #27221d47;color:#292725;font:14px/1.5 "Microsoft YaHei",system-ui,sans-serif}
  #kit76::backdrop{background:#1020278c}
@@ -8020,6 +8032,7 @@ function setupKit76(){
  window.addEventListener('keydown',e=>{
   if(!playing||atlas.open||e.target.closest?.('input,textarea,[contenteditable=true]')||e.altKey||e.metaKey)return;
   const code=e.code,block=()=>{e.preventDefault();e.stopImmediatePropagation()};
+  if(K.tool==='camera'&&!K.open&&K.camera.key(e))return;
   if(code==='KeyN'){block();if(!e.repeat)soundSwitch78();return}
   if(code==='Tab'){block();if(!e.repeat)toggleKit76();return}
   if(K.open){
@@ -8073,6 +8086,7 @@ const guide77={
  web:'面向高处按住 G 或左键发射蛛丝，空格收绳，松手滑翔。',
  bat:'按 G 或点击挥棍击球。离开球场后自动配备训练球。',
  rod:'靠近水面确认装备即可抛竿，咬钩后按 P 收竿。',
+ camera:'V 切换风景和自拍，拖动取景，滚轮变焦。G 拍照，O 查看本机相册。',
  torch:'按 G 开关照明，拖动视角调整光束方向。',
  apc:'W 加速，S 倒车，A / D 转向，空格刹车，停稳按 F 下车。',
  tank:'W / S 行驶，A / D 转向，鼠标转炮塔，G 发射演习弹，空格刹车，F 下车。',
@@ -8120,7 +8134,7 @@ function trial76(id){
  p.querySelector('.empty').textContent=seated?'取消':'卸下装备';
  p.querySelector('.empty').onclick=seated?toggleKit76:()=>trial76('');
  p.querySelector('.desc b').textContent=item?item[1]:'日常装束';
- const locked=id&&(driving||riding||aboard||hall||linkFloor||race||resting||fallen||shore74.wet||((K.flight||K.roof||air>.03)&&(seated||['rod','bat','drone'].includes(id)&&!(id==='drone'&&K.roof))));
+ const locked=id&&(K.flight&&id==='camera'||driving||riding||aboard||hall||linkFloor||race||resting||fallen||shore74.wet||((K.flight||K.roof||air>.03)&&(seated||['rod','bat','drone'].includes(id)&&!(id==='drone'&&K.roof))));
  p.querySelector('.desc p').textContent=locked?'可预览，请回到户外地面步行后再装备。':guide77[id]||'选择右侧工具查看佩戴效果，确认后生效。';
  const confirm=p.querySelector('.confirm');
  confirm.textContent=seated?'确认驾驶':id?'确认装备':K.tool?'确认卸下':'返回校园';confirm.disabled=!!locked;
@@ -8162,6 +8176,7 @@ function preview77(id){
   body.traverse(o=>{if(o.userData.grip77)grip=o});
   if(id){
    const m=K.objects[id].clone();model.add(m);m.visible=true;
+   if(id==='camera'&&activeProfile.avatar==='milkfrog')m.position.set(0,1.21,-.416);
    if(id==='drone'){m.position.set(.54,1.46,-.55);m.rotation.y=.17;m.scale.setScalar(.67)}
    if(id==='jet')for(const f of m.children)if(f.material?.isMeshBasicMaterial)f.visible=false;
    if(id==='web')for(const f of m.children)if(f.isGroup)f.rotation.z=Math.sign(f.position.x)*.42;
@@ -8194,6 +8209,15 @@ function models76(){
  const K=kit76;if(K.rig)return;
  const rig=K.rig=group(dummy),obj=K.objects;
  const ink=0x152834,teal=0x128f94,lit=0xadefde,amber=0xffb539,ivory=0xedf3ee;
+ const photo=obj.camera=group(rig,0,1.23,-.258);photo.name='校园相机';
+ piece(photo,'box',ink,0,0,0,.32,.18,.11);
+ piece(photo,'box',ivory,0,.07,0,.32,.043,.114);
+ piece(photo,'box',ink,-.122,-.013,-.051,.063,.15,.064);
+ piece(photo,'box',ink,.01,.104,0,.093,.042,.075);
+ piece(photo,'tube',amber,-.107,.098,0,.039,.016,.039);
+ for(const [c,z,w,h] of [[ink,-.09,.151,.074],[ivory,-.129,.145,.012],[ink,-.14,.125,.017],[teal,-.15,.092,.008]])
+  piece(photo,'tube',c,.019,-.012,z,w,h,w,0,Math.PI/2);
+ for(const side of [-1,1])rod(photo,ink,.012,[side*.144,.057,0],[side*.104,.24,.206]);
  const drone=obj.drone=group(scene);drone.name='遥控四旋翼';
  piece(drone,'box',ivory,0,0,0,.32,.112,.44);piece(drone,'box',ink,0,-.05,-.13,.24,.11,.2);
  piece(drone,'tube',teal,0,-.048,-.244,.088,.046,.088,0,Math.PI/2);
@@ -8270,6 +8294,10 @@ function clearGear76(){
  const K=kit76;
  if(K.open)toggleKit76();
  release76();dress76(false);
+ if(K.tool==='camera'){
+  K.camera.stop();const v=K.savedPhoto;first=v.first;pitch=v.pitch;orbit=v.orbit;
+  cam.fov=v.fov;cam.updateProjectionMatrix();followDistance=0;player.rotation.y=-bodyHeading
+ }
  for(const o of Object.values(K.objects))o.visible=false;
  if(K.lamp){K.lamp.intensity=0;K.ball.visible=false}
  if(K.drone){first=K.savedFirst;orbit=K.savedOrbit;pitch=K.savedPitch;K.drone=null;followDistance=0}
@@ -8287,13 +8315,17 @@ function resetKit76(){
 function select76(id){
  const K=kit76;
  if(K.open)toggleKit76();
- if(id&&(!playing||driving||riding||aboard||hall||linkFloor||race||resting||fallen||shore74.wet)){announce('请先回到户外步行状态');return}
+ if(id&&(K.flight&&id==='camera'||!playing||driving||riding||aboard||hall||linkFloor||race||resting||fallen||shore74.wet)){announce('请先回到户外步行状态');return}
  if((K.flight||K.roof||air>.03)&&['drone','rod','bat'].includes(id)&&(!K.roof||id!=='drone'||K.flight)){announce('请先降落到地面');return}
  if(shore74.cast)finishFish74();
  clearGear76();keys={};walkingInput=null;
  if(!id){refreshHud();return}
  models76();K.tool=id;
  if(K.objects[id])K.objects[id].visible=true;
+ if(id==='camera'){
+  K.savedPhoto={first,pitch,orbit,fov:cam.fov};K.objects.camera.visible=false;
+  end32();speed=0;K.camera.start()
+ }
  if(id==='drone'){
   K.savedFirst=first;K.savedPitch=pitch;K.savedOrbit=orbit;
   const bearing=yaw+orbit;first=false;pitch=.32;orbit=bearing-yaw;speed=0;
@@ -8309,7 +8341,7 @@ function select76(id){
 }
 function hint76(){
  const K=kit76,b=K.hint;
- if(!K.tool||shore74.cast){b.hidden=true;return}
+ if(!K.tool||K.tool==='camera'||shore74.cast){b.hidden=true;return}
  const text=({drone:'无人机　WASD 平移 · ↑ 上升 · ↓ 下降 · G 收回',jet:'喷气飞行器　空格上升 · X 下降 · WASD 移动 · G 降落',
  web:'蛛丝　面向高楼按住 G 或鼠标左键 · 松开滑翔 · 空格收绳',bat:'练习棍　左键或 G 挥击 · 再次使用可召回训练球',
  rod:'钓鱼竿　靠近岸边按 P 或 G 抛竿',torch:'手电筒　G 开关 · 拖动调整方向'})[K.tool];
@@ -9593,7 +9625,12 @@ function tick(){paceWalk(performance.now());if(!driving&&!elevated76()){chatFram
  }
  const lookPitch=pitch-(first?tilt*.46:0)+(first?0:hitView*.38);
  let aim=new V(Math.sin(dir)*Math.cos(lookPitch),-Math.sin(lookPitch),-Math.cos(dir)*Math.cos(lookPitch));
- if(first){cam.position.copy(focusP).addScaledVector(aim,riding?-.104:.124);cam.lookAt(cam.position.clone().add(aim))}
+ if(gear.tool==='camera'&&gear.camera.selfie){
+  const angle=clamp(pitch,-.32,.75),d=1.84,span=d*Math.cos(angle);
+  focusP.set(px,viewFloor+air+1.01+(1-cam.fov/gear.savedPhoto.fov)*.31,-py);
+  cam.position.set(px+Math.sin(dir)*span,focusP.y+Math.sin(angle)*d,-py-Math.cos(dir)*span);
+  cam.lookAt(focusP);player.rotation.y=-dir
+ }else if(first){cam.position.copy(focusP).addScaledVector(aim,riding?-.104:.124);cam.lookAt(cam.position.clone().add(aim))}
  else{
   let len=hall?2.79:(dist+(driving?.heli?6:driving?3:riding?.64:0))*(driving?.custom77&&!driving.sport?garageScale78:1);
   for(let d=.52;d<len;d+=.23)if(elevated76()){break}else if(driving?.heli||driving?.mech){break}else if(hall||linkFloor){if(hall?(hall.dining?!diningSpace(px-aim.x*d,py+aim.z*d,hall,true):!cameraSpace89(px-aim.x*d,py+aim.z*d)):!onLink(px-aim.x*d,py+aim.z*d)){len=Math.max(.39,d-.24);break}}else if(!pixel(px-aim.x*d,py+aim.z*d)){
@@ -9617,7 +9654,7 @@ function tick(){paceWalk(performance.now());if(!driving&&!elevated76()){chatFram
  const label=fallen?(fallen.t<1.55?'被车辆撞倒':'正在起身'):obstacle?'前方受阻，请转向':place;
  if($('velocity').textContent!==status)$('velocity').textContent=status;
  if($('where').textContent!==label)$('where').textContent=label;
- renderDay()
+ renderDay();if(gear.tool==='camera')gear.camera.frame()
 }
 // Both map views use east/north coordinates in metres. Keep the displayed radar
 // centre, since the avatar can move between two refreshes of the mini map.
@@ -9751,7 +9788,7 @@ function setupPlay(){
   drag=[e.clientX,e.clientY,e.pointerId]
  });
  area.addEventListener('lostpointercapture',()=>drag=null);
- area.addEventListener('wheel',e=>{if(playing)dist=clamp(dist+e.deltaY*.004,2.5,8.2)});
+ area.addEventListener('wheel',e=>{if(kit76.tool==='camera'){kit76.camera.scroll(e.deltaY);return}if(playing)dist=clamp(dist+e.deltaY*.004,2.5,8.2)});
  function joy(e){
   let b=$('joy').getBoundingClientRect(),x=(e.clientX-b.left)/b.width*2-1,y=(e.clientY-b.top)/b.height*2-1,d=Math.max(1,Math.hypot(x,y));
   stick={x:Math.abs(x)<.15?0:x/d,y:Math.abs(y)<.15?0:y/d};
@@ -9766,7 +9803,7 @@ function setupPlay(){
 function frame(){
  if(!playing)letter100.tick(0);else if(atlas.open||kit76.open)letter100.hide();
  soundFrame78();
- if(document.hidden||atlas.open||kit76.open){requestAnimationFrame(frame);return}
+ if(document.hidden||atlas.open||kit76.open||kit76.camera?.browsing){requestAnimationFrame(frame);return}
  if(playing){requestAnimationFrame(frame);tick();return}
  if(flying){let a=Math.min(1,(performance.now()-flying.start)/flying.duration);a=a*a*(3-2*a);cam.position.lerpVectors(flying.from,flying.to,a);controls.target.lerpVectors(flying.origin,flying.target,a);if(a>=1)flying=null;dirty=true}
  controls.update();
@@ -9999,7 +10036,7 @@ function release32(){
  if(!s.court||!playing||s.mode!=='held'||atlas.open||!allowed32())return;
  launch32(power>0?.75+power*.5:1)
 }
-function allowed32(){return !shore74.wet&&!shore74.cast&&!elevated76()&&playing&&!driving&&!riding&&!aboard&&!hall&&!linkFloor&&!fallen&&!resting&&!race}
+function allowed32(){return kit76.tool!=='camera'&&!shore74.wet&&!shore74.cast&&!elevated76()&&playing&&!driving&&!riding&&!aboard&&!hall&&!linkFloor&&!fallen&&!resting&&!race}
 function inField32(c,x,y,margin=0){
  const a=x-c.center.x,b=-y-c.center.z;
  return Math.abs(a*c.x.x+b*c.x.z)<=c.W*.5+margin&&Math.abs(a*c.z.x+b*c.z.z)<=c.L*.5+margin
