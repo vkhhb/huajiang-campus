@@ -7093,16 +7093,36 @@ function waterSurface(mat){
  };
 }
 let bloomMat;
+const petalClock104={value:0};
 // Keep the loose spring sprites small when a walking camera passes through them.
 function softenFlakes101(material,falling=false){
  material.onBeforeCompile=shader=>{
   const key='#include <logdepthbuf_vertex>';
-  if(falling)shader.vertexShader='attribute float petalFade;\n'+shader.vertexShader;
+  if(falling){
+   shader.vertexShader='attribute float petalFade; varying float sightFade;\n'+shader.vertexShader;
+   shader.fragmentShader='varying float sightFade;\n'+shader.fragmentShader.replace(
+    '#include <alphatest_fragment>','diffuseColor.a *= sightFade;\n#include <alphatest_fragment>');
+  }else{
+   // Small, coherent wind ripples on the outer sprays. No per-sprite CPU updates.
+   shader.uniforms.petalClock=petalClock104;
+   shader.vertexShader='uniform float petalClock;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+    #include <begin_vertex>
+    float gust=petalClock*1.46+position.x*.92+position.z*.64;
+    transformed.xz += vec2(.031*sin(gust), .019*cos(gust*.85));
+    transformed.y += .016*sin(gust*1.32+position.y);
+   `);
+  }
   shader.vertexShader=shader.vertexShader.replace(key,`
    ${falling?'gl_PointSize = max(gl_PointSize, clamp(scale*.029,7.,14.)*(1.-smoothstep(12.,24.,-mvPosition.z)));':'gl_PointSize = max(gl_PointSize, clamp(scale*.021,5.,10.)*(1.-smoothstep(11.,28.,-mvPosition.z)));'}
    gl_PointSize = min(gl_PointSize, clamp(scale * .041, 9., 21.))
     * smoothstep(.6, 1.8, -mvPosition.z);
-   ${falling?'gl_PointSize *= petalFade; if(petalFade < .04) gl_Position = vec4(2.,2.,2.,1.);':''}
+   ${falling?`
+    vec2 ndc=gl_Position.xy/max(gl_Position.w,.001);
+    float focus=length(ndc*vec2(1.42,1.));
+    sightFade=smoothstep(.13,.44,focus)*smoothstep(1.3,3.1,-mvPosition.z);
+    gl_PointSize *= petalFade;
+    if(petalFade < .04 || sightFade < .04) gl_Position = vec4(2.,2.,2.,1.);
+   `:''}
    if (-mvPosition.z < .61) gl_Position = vec4(2.,2.,2.,1.);
    ${key}`);
  };
@@ -11073,6 +11093,7 @@ const e25OldRenderDay=renderDay;
 renderDay=function(){
  const on=e25ScreenVisible();window.__e25ScreenPolicy.active=on;
  if(!on){window.__e25ScreenPolicy.skipped++;dirty=true;return}
+ petalClock104.value=performance.now()*.001;
  return e25OldRenderDay()
 };
 const e25OldTick=tick;
@@ -11237,7 +11258,7 @@ function e25UpdateFallingPetals(){
   }
  }
  s.geo.setDrawRange(0,i);s.geo.attributes.petalFade.needsUpdate=true;
- s.geo.attributes.position.needsUpdate=true;s.mat.opacity=.96*e25PetalBlend
+ s.geo.attributes.position.needsUpdate=true;s.mat.opacity=.89*e25PetalBlend
 }
 
 // 白天强化直射光、略收低天空环境光，让树冠投影在路面有清楚的明暗层次；
