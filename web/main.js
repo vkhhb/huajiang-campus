@@ -11,6 +11,7 @@ const blossomSeeds98=getFile('./web/data/bloom98.bin','arrayBuffer').catch(e=>{c
 const meadow99=new T.TextureLoader().loadAsync('./web/textures/meadow99.webp').catch(err=>{
  console.warn('Lawn detail unavailable',err);return null
 });
+const frontages99=getFile('./web/data/frontages99.json').catch(e=>{console.warn(e);return []});
 const lanes30Promise=getFile('./web/data/lanes30.json').catch(e=>{console.warn(e);return [[],[]]});
 const modelParts=[["campus-e0b2b92152487f87.bin", 12582912], ["campus-7eae46eb5ab8bbf6.bin", 12582912], ["campus-1f70336c55bdf724.bin", 12582912], ["campus-eb1476eb8ca37563.bin", 9120391]];
 let partIndex=0;
@@ -2559,7 +2560,8 @@ function syncLOD(){
 const distantTrim=[];
 function setupTrim(){
  for(const o of world.children){
-  if(!o.isMesh||o.children.length||o.isInstancedMesh||o.material.map)continue;
+  // The forecourt is recut after terrain grading. Never switch it back to an uncut index.
+  if(!o.isMesh||o.children.length||o.isInstancedMesh||o.material.map||o.name==='怡园 · 通道与前庭')continue;
   const g=o.geometry,ix=g.index?.array;
   if(!ix||ix.length<3600)continue;
   if(!g.boundingBox)g.computeBoundingBox();
@@ -4341,7 +4343,7 @@ function binSurface(x,y,X,Y,category,face){
  for(let i=Math.floor(x/8);i<=Math.floor(X/8);i++)for(let j=Math.floor(y/8);j<=Math.floor(Y/8);j++){
   const key=i*4096+j;
   if(!collisionTiles.has(key))collisionTiles.set(key,{paving:[],walls:[],decks:[],ramps:[]});
-  collisionTiles.get(key)[category].push(face)
+  (collisionTiles.get(key)[category]??=[]).push(face)
  }
 }
 function indexSurfaces(o,wall,category='paving',upwardOnly=false){
@@ -5757,9 +5759,11 @@ function waterPose74(body,head,limbs){
 function setupRod74(){
  const S=shore74,o=S.rod=group(scene);
  o.name='湖畔 · 钓具和渔获';o.visible=false;
- S.pole=piece(o,'tube',0x473628,0,0,0,.031,1,.031);
+ S.sections=Array.from({length:7},(_,i)=>piece(o,'tube',i===5?0xb77542:0x473628,0,0,0,.033-.003*i,1,.033-.003*i));
+ S.ripple=new T.Mesh(new T.RingGeometry(.91,1,36),new T.MeshBasicMaterial({color:0xc3f3ff,transparent:true,opacity:.36,depthWrite:false,side:T.DoubleSide}));
+ S.ripple.rotation.x=-Math.PI/2;o.add(S.ripple);
  S.handle=piece(o,'tube',0xb57d42,0,0,0,.055,1,.055);
- S.line=new T.Line(new T.BufferGeometry().setFromPoints([new V(),new V(),new V()]),new T.LineBasicMaterial({color:0xd1ece9,transparent:true,opacity:.87}));
+ S.line=new T.Line(new T.BufferGeometry().setFromPoints(Array.from({length:13},()=>new V())),new T.LineBasicMaterial({color:0xd1ece9,transparent:true,opacity:.87}));
  S.line.frustumCulled=false;o.add(S.line);
  const f=S.float=group(o);piece(f,'ball',0xe55334,0,0,0,.129,.23,.129);piece(f,'tube',0xffefbd,0,.156,0,.035,.17,.035);
  const fish=S.fish=group(o);piece(fish,'ball',0x72aaa4,0,0,0,.166,.43,.108);
@@ -5793,42 +5797,103 @@ function finishFish74(message){
  if(!first&&Math.abs(orbit-.44)<.001)orbit=0;
  if(message)announce(message)
 }
+// Species weights and mass ranges are gameplay parameters, not fishery records.
+function catchProfile99(river,random=Math.random){
+ const table=river?[[37,'鲤鱼',.45,4.6],[29,'鲢鱼',.55,4],[25,'草鱼',.7,6],[9,'青鱼',1.4,9]]:
+  [[49,'鲫鱼',.12,1.3],[26,'草鱼',.58,4.8],[20,'鲤鱼',.4,3.9],[5,'鳜鱼',.35,2.6]];
+ let roll=random()*100;
+ const [,name,min,max]=table.find(([w])=>(roll-=w)<0)||table[0];
+ const kg=min+(max-min)*Math.pow(random(),2.1);
+ const strength=Math.min(1,Math.sqrt(kg/7));
+ const wait=Math.min(15,1.9-3.3*Math.log(1-random()))+strength;
+ return {name,kg,strength,wait,window:2.95-.88*strength+.45*random(),phase:random()*6.28,
+  nibble:random()<.67?wait-(.65+random()*.65):-5}
+}
+function fight99(c){
+ const now=shore74.clock;
+ const dt=Math.min(.25,Math.max(0,now-c.last));c.last=now;
+ if(now>=c.next){
+  c.kick=(.11+.2*Math.random())*(.45+c.strength*.6);
+  c.next=now+.82+Math.random()*1.6
+ }
+ c.tension=clamp(c.tension+dt*(c.kick-.29),0,1.1);
+ c.kick*=Math.exp(-dt*3);
+ if(now-c.pull>1.5)c.progress=Math.max(0,c.progress-dt*(.035+c.strength*.035))
+}
 function fish74(){
  const S=shore74,c=S.cast;
  if(!foot74()||S.wet)return;
  if(c){
   if(c.landed)return;
-  const d=S.clock-c.start-c.wait;
-  if(d<0||d>3.2){finishFish74(d<0?'收竿太早了，再试一次':'鱼儿游走了');return}
+  if(!c.hooked){
+   const d=S.clock-c.start-c.wait;
+   if(d<0||d>c.window){finishFish74(d<0?'提竿太早，等浮漂下沉再提竿':'鱼儿游走了');return}
+   c.hooked=c.pull=c.last=S.clock;c.tension=.26;c.progress=.08;c.kick=0;c.next=S.clock+.62;
+   S.lastScan=-1;return
+  }
+  if(S.clock-c.pull<.18)return;
+  fight99(c);c.pull=S.clock;
+  c.tension+=.17+.102*c.strength+.027*Math.random();
+  if(c.tension>=1){finishFish74('鱼线绷断了，下次放慢收线');return}
+  c.progress+=(.26+.055*Math.random())/(1+c.strength*1.15);
+  if(c.progress<1)return;
   S.catchCount++;c.landed=S.clock;
-  const names=c.b.id===13?['鲤鱼','鲢鱼','草鱼']:['鲫鱼','草鱼','鲤鱼'];
-  c.name=names[Math.floor(Math.random()*names.length)];
-  announce('钓到一条'+c.name+'！本次共钓到 '+S.catchCount+' 条');return
+  announce('钓到'+c.name+' · '+c.kg.toFixed(2)+' kg，本次共 '+S.catchCount+' 条');return
  }
  const q=target74();
  if(!q){announce('靠近湖岸或花江，朝开阔水面抛竿');return}
- S.cast={...q,x:px,y:py,start:S.clock,wait:2.8+Math.random()*3.4};
+ S.cast={...q,x:px,y:py,start:S.clock,...catchProfile99(q.b.id===13)};
  speed=0;yaw=bodyHeading=q.a;orbit=first?0:.44;pitch=first?.22:.285;walkingInput=null;S.lastScan=-1
 }
 function drawCast74(c){
  const S=shore74,t=S.clock-c.start,pull=c.landed?T.MathUtils.smoothstep(S.clock-c.landed,0,.72):0;
+ if(c.hooked&&!c.landed){
+  fight99(c);
+  if(S.clock-c.pull>6||c.tension>=1){finishFish74(c.tension>=1?'鱼线绷断了':'鱼脱钩了');return}
+ }
+ const fighting=c.hooked&&!c.landed,load=fighting?c.tension:0;
  const dir=new V(Math.sin(c.a),0,-Math.cos(c.a));
  const hand=c.hand?c.hand.getWorldPosition(new V()):new V(px,ground+.98,-py);
  const tip=hand.clone().addScaledVector(dir,2.17-pull*.96);
  tip.x+=Math.cos(c.a)*.34;tip.z+=Math.sin(c.a)*.34;
  tip.y+=.82+pull+.64*(1-T.MathUtils.smoothstep(t,0,.43));
  const grip=hand.clone().lerp(tip,-.125);
- poseLink(S.pole,hand,tip);poseLink(S.handle,grip,hand);
- const bite=t>=c.wait&&!c.landed;
+ tip.y-=load*.36;
+ let prev=hand;
+ for(let j=1;j<=7;j++){
+  const f=j/7,next=hand.clone().lerp(tip,f);
+  next.y+=(.035+.27*load)*4*f*(1-f);
+  poseLink(S.sections[j-1],prev,next);prev=next
+ }
+ poseLink(S.handle,grip,hand);
+ const bite=t>=c.wait&&!c.landed,tease=Math.abs(t-c.nibble)<.23;
  const end=S.float.position.set(c.X,c.h+.055+Math.sin(t*4)*.024-(bite?.13+.09*Math.sin(t*18):0),-c.Y);
+ if(tease)end.y-=.076*Math.sin((t-c.nibble+.23)*6.83);
+ if(c.hooked){
+  const sway=(.14+c.strength*.23)*Math.sin(3.6*t+c.phase);
+  end.x+=Math.cos(c.a)*sway;end.z+=Math.sin(c.a)*sway;
+  end.lerp(new V(px+dir.x*1.32,end.y,-py+dir.z*1.32),Math.min(1,c.progress));
+  end.y=c.h+.018+Math.sin(12*t)*.049
+ }
  const k=Math.min(1,t/.56);
  end.lerp(tip,1-k);end.y+=Math.sin(k*Math.PI)*.61;
  if(c.landed)end.lerp(tip.clone().addScaledVector(dir,-.28).add(new V(0,-.73,0)),pull);
- S.fish.visible=!!c.landed;S.float.visible=!c.landed;
+ const wave=((t-.56)*(bite?1.88:.66))%1;
+ S.ripple.visible=t>=.56&&!c.landed;
+ S.ripple.position.set(end.x,c.h+.022,end.z);
+ S.ripple.scale.setScalar(.065+wave*(bite?.52:.29));
+ S.ripple.material.opacity=(1-wave)*(bite||tease?.61:.28);
+ S.fish.visible=!!c.landed||!!fighting;S.float.visible=!c.landed;
+ S.fish.scale.setScalar(.61+.47*Math.cbrt(c.kg));
  S.fish.position.copy(end);S.fish.rotation.set(0,-c.a,.24*Math.sin(18*t));
  const p=S.line.geometry.attributes.position;
- p.setXYZ(0,tip.x,tip.y,tip.z);p.setXYZ(1,(tip.x+end.x)*.5,(tip.y+end.y)*.5-.16,(tip.z+end.z)*.5);p.setXYZ(2,end.x,end.y,end.z);p.needsUpdate=true;
- if(c.landed?S.clock-c.landed>1.85:t>c.wait+3.2)finishFish74(c.landed?'':'鱼儿游走了，再试一次')
+ if(fighting)S.fish.position.y-=.11;
+ for(let j=0;j<p.count;j++){
+  const f=j/(p.count-1),sag=4*f*(1-f)*(fighting?.07*(1-load):.16);
+  p.setXYZ(j,mix(tip.x,end.x,f),mix(tip.y,end.y,f)-sag,mix(tip.z,end.z,f))
+ }
+ p.needsUpdate=true;
+ if(c.landed?S.clock-c.landed>2.3:!c.hooked&&t>c.wait+c.window)finishFish74(c.landed?'':'鱼儿游走了，再试一次')
 }
 
 function closest74(){
@@ -5879,7 +5944,9 @@ function updateShore74(){
   button.style.background=active?'#a84719':'#143c40eb'
  }
  const bite=c&&!c.landed&&S.clock-c.start>=c.wait;
- show(S.fbutton,c?(c.landed?'已钓到'+c.name:bite?'鱼咬钩了！收竿 P':'等待咬钩 · 提前收竿 P'):target74()?'钓鱼 P　·　步行入水游泳':'',bite);
+ const fight=c?.hooked&&!c.landed;
+ const line=fight?'收线 '+Math.floor(c.progress*100)+'% · 张力 '+Math.round(c.tension*100)+'% · '+(c.tension>.67?'暂停收线':'点按 P'):'';
+ show(S.fbutton,c?(c.landed?c.name+' · '+c.kg.toFixed(2)+' kg':fight?line:bite?'浮漂下沉！提竿 P':'等浮漂下沉 · P 收竿'):target74()?'钓鱼 P　·　步行入水游泳':'',bite&&(!fight||c.tension>.67));
  show(S.abutton,a?(a.react?'回应中':a.kind==='cat'?'逗猫 I':'呼唤黑天鹅 I'):'');
  show(S.out,S.wet?'返回岸边 L':'');
  S.hud.hidden=S.abutton.hidden&&S.fbutton.hidden&&S.out.hidden
@@ -7770,7 +7837,7 @@ function setupKit76(){
   if(driving?.custom77&&['KeyG','KeyL'].includes(code)){block();if(!e.repeat)aux77(driving,code);return}
   if(code==='Escape'&&K.tool){block();if(!e.repeat)select76('');return}
   if(elevated76()&&['KeyT','KeyF','KeyR','KeyB','KeyH','KeyJ','KeyE','KeyP','KeyL','KeyI','KeyQ'].includes(code)){block();return}
-  if((code==='KeyG'||code==='Space'&&['drone','jet'].includes(K.tool))&&K.tool){
+  if((code==='KeyG'&&!play32.court||code==='Space'&&['drone','jet'].includes(K.tool))&&K.tool){
    block();keys[code]=true;if(!e.repeat&&code==='KeyG')use76();return
   }
   if(K.drone&&code==='KeyV'){block();return}
@@ -9634,12 +9701,46 @@ function makeBall32(kind){
  ball.name={basket:'篮球',soccer:'足球',volley:'排球'}[kind];ball.castShadow=true;ball.receiveShadow=true;ball.userData.radius=radius;
  scene.add(ball);return ball
 }
+const ballNames99={basket:'篮球',soccer:'足球',volley:'排球'};
+function chooseCourt99(start){
+ const s=play32,c=s.invite;
+ if(!c&&!s.court)return;
+ if(!start){
+  const skipped=c||s.court;end32();s.skipped=skipped;return
+ }
+ if(!c||!allowed32()||atlas.open||kit76.open||!inField32(c,px,py))return;
+ s.invite=null;s.showInvite(false);
+ s.court=c;s.ball=s.balls[c.sport]??=makeBall32(c.sport);
+ s.ui.hidden=false;s.ui.dataset.kind=c.sport;hold32();
+ $('hit32').textContent={basket:'投篮 Q',soccer:'射门 Q',volley:'发球 Q'}[c.sport]
+}
 function setupPlay32(){
  const ui=document.createElement('div');ui.id='sports32';ui.hidden=true;
  ui.innerHTML='<div class="ballInfo"><strong></strong><span aria-live="polite"></span></div><div class="ballControls"><button id="aim32">对准 G</button><button id="hit32"></button><button id="recall32">取球 X</button></div><div class="ballMeter"><i></i></div>';
  document.body.appendChild(ui);
  const s=play32;s.ui=ui;s.label=ui.querySelector('strong');s.tip=ui.querySelector('span');s.meter=ui.querySelector('i');
  $('aim32').onclick=aim32;$('recall32').onclick=()=>hold32();
+ const ask=s.ask=document.createElement('div');
+ ask.style.cssText='display:flex;gap:8px;align-items:center;flex-wrap:wrap';
+ ask.innerHTML='<strong></strong><button type="button" style="background:#9ae9ce;color:#12382d">开始 Y</button><button type="button">暂不 Esc</button>';
+ ui.append(ask);ask.hidden=true;
+ const controls=[...ui.children].slice(0,3);
+ s.showInvite=on=>{
+  for(const el of controls)el.style.display=on?'none':'';
+  ask.style.display=on?'flex':'none';ask.hidden=!on
+ };
+ s.showInvite(false);
+ ask.children[1].onclick=()=>chooseCourt99(true);
+ ask.children[2].onclick=()=>chooseCourt99(false);
+ const stop=document.createElement('button');stop.textContent='退出 Esc';stop.onclick=()=>chooseCourt99(false);
+ ui.querySelector('.ballControls').append(stop);
+ window.addEventListener('keydown',e=>{
+  if(!playing||atlas.open||kit76.open||!s.invite&&!s.court||e.ctrlKey||e.metaKey||e.altKey||
+    e.target.closest?.('input,textarea,select,[contenteditable=true]'))return;
+  const yes=s.invite&&(e.code==='KeyY'||e.code==='Enter'&&!e.target.closest?.('button'));
+  if(!yes&&e.code!=='Escape')return;
+  e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)chooseCourt99(!!yes)
+ },true);
  const btn=$('hit32');
  btn.onpointerdown=e=>{if(e.button!==0)return;e.preventDefault();btn.setPointerCapture(e.pointerId);press32()};
  btn.onpointerup=e=>{e.preventDefault();release32()};
@@ -9655,7 +9756,7 @@ function setupPlay32(){
 }
 function end32(){
  const s=play32;
- if(s.ui)s.ui.hidden=true;
+ s.invite=s.skipped=null;if(s.ui){s.ui.hidden=true;s.showInvite(false)}
  if(s.ball)s.ball.visible=false;
  s.ball=s.court=s.charge=null;s.action=0;s.note='';s.mode='held'
 }
@@ -9702,7 +9803,7 @@ function release32(){
  if(!s.court||!playing||s.mode!=='held'||atlas.open||!allowed32())return;
  launch32(power>0?.75+power*.5:1)
 }
-function allowed32(){return !elevated76()&&playing&&!driving&&!riding&&!aboard&&!hall&&!linkFloor&&!fallen&&!resting&&!race}
+function allowed32(){return !shore74.wet&&!shore74.cast&&!elevated76()&&playing&&!driving&&!riding&&!aboard&&!hall&&!linkFloor&&!fallen&&!resting&&!race}
 function inField32(c,x,y,margin=0){
  const a=x-c.center.x,b=-y-c.center.z;
  return Math.abs(a*c.x.x+b*c.x.z)<=c.W*.5+margin&&Math.abs(a*c.z.x+b*c.z.z)<=c.L*.5+margin
@@ -9713,6 +9814,8 @@ function readyPos32(){
  return new V(px+Math.sin(a)*d,ground+h+(k==='soccer'?0:air),-py-Math.cos(a)*d)
 }
 
+// A bounded bell-shaped error keeps most releases near the intended line.
+function scatter99(){return (Math.random()+Math.random()+Math.random()+Math.random()-2)*.5}
 function launch32(power,returning=false){
  const s=play32,c=s.court,t=focus32(),k=c.sport;
  const from=returning?s.ball.position.clone():readyPos32();
@@ -9723,16 +9826,22 @@ function launch32(power,returning=false){
  const dx=dest.x-from.x,dz=dest.z-from.z,D=Math.max(.3,Math.hypot(dx,dz));
  const aim=Math.atan2(dx,-dz),facing=yaw+orbit;
  const corrected=returning||Math.abs(angleDelta(aim-facing))<.17;
- const heading=corrected?aim:facing;
+ const effort=Math.abs(power-1),moving=Math.min(1,Math.abs(speed)/5);
+ const error=(k==='basket'?.026:k==='soccer'?.075:.105)*(1+.95*moving+effort*2);
+ const heading=(corrected?aim:facing)+scatter99()*error;
+ if(k==='soccer')dest.y=clamp(dest.y+scatter99()*.98,c.center.y+.22,c.center.y+2.32);
+ s.rollAxis=new V(-Math.cos(heading),0,-Math.sin(heading));
  // 以预计落点求初速度。排球在本侧靠网时给出上手托球的出手高度。
  if(k==='volley'&&!returning)from.y=Math.max(from.y,c.center.y+1.43);
  const time=k==='basket'?1.09+D*.035:k==='soccer'?Math.max(.64,D/19+.23):1.48+D*.025;
- const v=D/time*power;
+ const v=Math.min(k==='soccer'?32:k==='basket'?13:16,D/time*power*
+  (1+scatter99()*(k==='basket'?.034:.085)*(1+moving)));
+ s.curve=k==='soccer'?scatter99()*1.7:0;
  s.vel.set(Math.sin(heading)*v,(dest.y-from.y)/time+4.905*time,-Math.cos(heading)*v);
  s.ball.position.copy(from);
  s.mode='flight';s.timer=0;s.action=.5;s.power=power;s.end=t.end;s.distance=D;
  s.target=t;s.note='';s.notice=0;
- s.origin=from.clone();s.lastHit=0
+ s.origin=from.clone();s.lastHit=0;s.defended=0
 }
 function message32(text,t=1.55){
  const s=play32;s.note=text;s.notice=t
@@ -9758,10 +9867,21 @@ function volley32(prev){
  }
  // 单人练习时，对侧在落地前把界内球垫回玩家起球一侧。
  if(s.mode==='flight'&&z*s.end>1.4&&h<=1.95&&v.y<0&&Math.abs(x)<=c.W*.41&&Math.abs(z)<c.L*.43){
-  const home=s.origin.clone();home.y=c.center.y+.75;
-  const t=1.66;
+  // A deep or off-centre shot is harder for the opponent to return.
+  if(!s.defended){
+   const reach=Math.min(1,Math.abs(x)/(.41*c.W));
+   s.defended=Math.random()<.93-.39*reach-.08*Math.min(s.combo,3)?1:-1
+  }
+  if(s.defended<0&&h>r+.002)return;
+  if(s.defended>0){
+  const home=s.origin.clone().addScaledVector(c.x,scatter99()*3.1).addScaledVector(c.z,scatter99()*1.72);
+  const side=home.clone().sub(c.center).dot(c.x);
+  home.addScaledVector(c.x,clamp(side,-c.W*.39,c.W*.39)-side);
+  home.y=c.center.y+.75;
+  const t=1.5+Math.random()*.35;
   s.vel.copy(home).sub(p).multiplyScalar(1/t);s.vel.y+=4.905*t;
   s.mode='return';s.timer=0;message32('准备接球 · 来球时按 Q',2);return
+  }
  }
  if(h<=r+.002&&v.y<0){
   if(s.mode==='flight'&&z*s.end>0&&Math.abs(x)<=c.W*.41&&Math.abs(z)<c.L*.43){
@@ -9772,6 +9892,9 @@ function volley32(prev){
 function stepBall32(dt){
  const s=play32,c=s.court,p=s.ball.position,v=s.vel,r=s.ball.userData.radius;
  const prev=p.clone();s.timer+=dt;
+ if(c.sport==='soccer'&&p.y>c.center.y+r+.03&&s.mode==='flight'){
+  v.addScaledVector(s.rollAxis,dt*s.curve*Math.min(1,Math.hypot(v.x,v.z)/13))
+ }
  p.addScaledVector(v,dt);p.y-=4.905*dt*dt;v.y-=9.81*dt;
  if(s.mode!=='dead'){
   if(c.sport==='volley'){
@@ -9785,12 +9908,12 @@ function stepBall32(dt){
    const q=p.clone().sub(t.pos),z=q.dot(c.z)*t.end,w=q.dot(c.x),old=prev.clone().sub(t.pos);
    if(c.sport==='basket'){
     const dist=Math.hypot(z,w);
-    if(old.y>=0&&q.y<0&&dist<.176&&v.y<0){
+    if(old.y>=0&&q.y<0&&dist<.235-r&&v.y<0){
      const points=s.distance>6.75?3:2;s.scores.basket+=points;
      p.x=t.pos.x;p.z=t.pos.z;v.x*=.17;v.z*=.17;v.y*=.54;
      finish32('空心入篮  +'+points);break
     }
-    if(Math.abs(q.y)<r&&dist>.16&&dist<.36){
+    if(Math.abs(q.y)<r+.013&&dist>.229-r-.013&&dist<.229+r+.013){
      const normal=new V(q.x*(1-.229/dist),q.y,q.z*(1-.229/dist));
      const len=normal.length();normal.normalize();
      if(len<r+.013&&v.dot(normal)<0){v.addScaledVector(normal,-1.62*v.dot(normal));p.addScaledVector(normal,r+.013-len)}
@@ -9812,28 +9935,38 @@ function stepBall32(dt){
  }
  if(p.y<=c.center.y+r){
   p.y=c.center.y+r;
-  v.y=Math.abs(v.y)*(c.sport==='basket'?.67:.42);
+  const rebound=c.sport==='basket'?.77:c.sport==='volley'?.61:.52;
+  const hit=Math.abs(v.y);
+  v.y=hit*rebound;
+  if(hit>1.4){v.x*=.86;v.z*=.86}
   if(v.y<.42)v.y=0;
-  const friction=Math.exp(-dt*2.7);v.x*=friction;v.z*=friction;
+  const friction=Math.exp(-dt*(v.y===0?(c.sport==='soccer'?1.12:1.85):.35));v.x*=friction;v.z*=friction;
   if(s.mode==='flight'&&v.lengthSq()<.08&&s.timer>.7)finish32('取回球再试')
  }
  if(s.mode!=='dead'&&(!inField32(c,p.x,-p.z,1.4)||s.timer>5)){
   v.multiplyScalar(.12);finish32('出界')
  }
- s.ball.rotation.x-=Math.hypot(v.x,v.z)*dt/r*.67;
+ s.ball.rotateOnWorldAxis(s.rollAxis,Math.hypot(v.x,v.z)*dt/r*
+  (c.sport==='basket'&&p.y>c.center.y+r+.02?-.32:.75));
  if(s.mode==='dead'&&s.timer>1.36)hold32()
 }
 
 function updatePlay32(dt){
  const s=play32;
- if(!allowed32()){if(s.court)end32();return}
+ if(!allowed32()){if(s.court||s.invite)end32();return}
  if(s.court&&!inField32(s.court,px,py,.82))end32();
  if(!s.court){
+  if(s.skipped&&!inField32(s.skipped,px,py,.82))s.skipped=null;
   const c=s.fields.find(f=>Math.abs(f.center.y-ground)<.45&&inField32(f,px,py));
-  if(!c)return;
-  s.court=c;s.ball=s.balls[c.sport]??=makeBall32(c.sport);
-  s.ui.hidden=false;s.ui.dataset.kind=c.sport;hold32();
-  $('hit32').textContent={basket:'投篮 Q',soccer:'射门 Q',volley:'发球 Q'}[c.sport]
+  if(!c||c===s.skipped){
+   if(s.invite){s.invite=null;s.ui.hidden=true;s.showInvite(false)}
+   return
+  }
+  if(s.invite!==c){
+   s.invite=c;s.ask.firstElementChild.textContent='开始'+ballNames99[c.sport]+'练习吗？';
+   s.ui.hidden=false;s.showInvite(true)
+  }
+  return
  }
  const c=s.court,k=c.sport;
  s.notice=Math.max(0,s.notice-dt);s.action=Math.max(0,s.action-dt);
@@ -9847,7 +9980,12 @@ function updatePlay32(dt){
    s.ball.position.y-=.88*(1-Math.abs(Math.cos(s.spin)));
 
   }
-  if(k==='soccer')s.ball.rotation.x-=dt*speed/.11;
+  if(k==='soccer'){
+   const angle=bodyHeading??yaw;
+   s.spin+=dt*Math.abs(speed)*2.2;
+   s.ball.position.addScaledVector(new V(Math.sin(angle),0,-Math.cos(angle)),Math.min(.32,Math.abs(speed)*.08)*(.5-.5*Math.cos(s.spin)));
+   s.ball.rotateOnWorldAxis(new V(-Math.cos(angle),0,-Math.sin(angle)),dt*speed/.11)
+  }
   if(s.charge!==null&&k!=='soccer')s.ball.position.y+=.17*charge32()
  }else{
   const n=Math.max(1,Math.ceil(dt*120));
@@ -11072,7 +11210,76 @@ function e25BuildCanteenTrees(){
  climate.canteenBloom=mesh;mesh.visible=climate.season===0;
  e25CanteenTrees.front=7;e25CanteenTrees.back=6;e25CanteenTrees.trunks=planters56.length;e25CanteenTrees.crowns=pinkTips56.length
 }
-function e25RepairCanteenFront(){
+
+// Generated against the final graded lane triangles. The cut rings are in
+// campus metres. Keep UVs, surface categories and shared normals on new edges.
+function cutFrontages99(cuts){
+ for(const [name,faces] of Object.entries(cuts)){
+  const g=objects[name].geometry,src=g.index.array,p=g.attributes.position,c=g.attributes.color;
+  const removed=new Set(),next=[],attrs=Object.values(g.attributes),extras=attrs.map(()=>[]);
+  let count=p.count;
+  for(const [k,red,...rings] of faces){
+   const a=src[k],b=src[k+1],d=src[k+2];
+   if(c.array[a*c.itemSize]!==red)continue;
+   const x=p.getX(a),y=-p.getZ(a),u=p.getX(b)-x,v=-p.getZ(b)-y,s=p.getX(d)-x,t=-p.getZ(d)-y,det=u*t-v*s;
+   if(Math.abs(det)<.0001)continue;
+   removed.add(k);
+   binSurface(x+Math.min(0,u,s),y+Math.min(0,v,t),x+Math.max(0,u,s),y+Math.max(0,v,t),
+    'cleared99',[x,y,u,v,s,t,1/det]);
+   for(const ring of rings){
+    const paths=ring.map(loop=>loop.map(([x,y])=>new T.Vector2(x,y)));
+    const tris=T.ShapeUtils.triangulateShape(paths[0],paths.slice(1));
+    const ids=paths.flat().map(q=>{
+     const U=((q.x-x)*t-(q.y-y)*s)/det,W=(u*(q.y-y)-v*(q.x-x))/det;
+     const weights=[1-U-W,U,W];
+     for(let j=0;j<attrs.length;j++){
+      const {array,itemSize:n}=attrs[j];
+      for(let i=0;i<n;i++){
+       const value=array[a*n+i]*weights[0]+array[b*n+i]*U+array[d*n+i]*W;
+       extras[j].push(array instanceof Float32Array?value:Math.round(value))
+      }
+     }
+     return count++
+    });
+    for(const [i,j,l] of tris)next.push(ids[i],ids[det>0?j:l],ids[det>0?l:j])
+   }
+  }
+  const dst=new Uint32Array(src.length-removed.size*3+next.length);
+  let offset=0;
+  for(let k=0;k<src.length;k+=3)if(!removed.has(k)){
+   dst[offset++]=src[k];dst[offset++]=src[k+1];dst[offset++]=src[k+2]
+  }
+  dst.set(next,offset);
+  for(const [i,attr] of attrs.entries()){
+   const array=new attr.array.constructor(attr.array.length+extras[i].length);
+   array.set(attr.array);array.set(extras[i],attr.array.length);
+   attr.array=array;attr.count=count;attr.needsUpdate=true
+  }
+  g.setIndex(new T.BufferAttribute(dst,1))
+ }
+}
+
+// Keep the car park entrance outside the through lane. Grade its western
+// edge and the parking paint together, preserving the rest of the lot.
+function alignParking99(){
+ for(const suffix of ['停车场接路','停车场沥青铺装','停车标线']){
+  const g=objects['办公大楼北侧 · '+suffix].geometry,p=g.attributes.position;
+  for(let i=0;i<p.count;i++){
+   let x=p.getX(i);const y=-p.getZ(i),h=p.getY(i);
+   if(suffix==='停车场接路'){
+    x=342.0+(x-338)*3.4/7.4;p.setX(i,x)
+   }
+   if(x>=354||y<14)continue;
+   const lane=laneHeight48(340,y);
+   if(!Number.isFinite(lane))continue;
+   const ramp=lane+.008+.045*(x-342.4)+(suffix==='停车标线'?.018:0);
+   const w=(1-T.MathUtils.smoothstep(x,346,354))*T.MathUtils.smoothstep(y,14,21.5);
+   p.setY(i,mix(h,ramp,w))
+  }
+  p.needsUpdate=true;g.computeBoundingBox();g.computeBoundingSphere()
+ }
+}
+function e25RepairCanteenFront(cuts){
  const o=world.getObjectByName('怡园 · 通道与前庭');if(!o?.geometry)return;
  const g=o.geometry,p=g.attributes.position,c=g.attributes.color,src=g.index?.array;
  if(src&&c){
@@ -11085,6 +11292,8 @@ function e25RepairCanteenFront(){
   }
   if(removed){g.setIndex(keep);g.index.needsUpdate=true;e25CanteenRepair.redBannerTriangles=removed;g.computeBoundingBox();g.computeBoundingSphere()}
  }
+ for(const layer of cuts)cutFrontages99(layer);
+ alignParking99();
  const ix=g.index?.array,total=ix?ix.length:p.count;
  for(let k=0;k<total;k+=3){
   const ia=ix?ix[k]:k,ib=ix?ix[k+1]:k+1,ic=ix?ix[k+2]:k+2;
@@ -11162,15 +11371,27 @@ async function e25EnableVisuals(){
  e25RaiseXiangsiLibrarySide();
  // 必须在东侧湖内抬升完成后执行：陆地缓坡需读取已经建立的真实岸线半径。
  e25LowerXiangsiRoad();
- riverside43();resetSchoolSteps69();seatRoads48();paintRoads30(await lanes30Promise);buildVolumes();
+ riverside43();resetSchoolSteps69();seatRoads48();paintRoads30(await lanes30Promise);
  e25ImproveLakeReflection();
  addCrownFlakes98(await blossomSeeds98);e25BuildFallingPetals();
 
  finishStreets33();
- e25RepairCanteenFront();
+ e25RepairCanteenFront(await frontages99);buildVolumes();
  e25BuildCanteenTrees();
  fitCourts30();
  e25InstallSportsVolumes(); installGround33();
+ const support99=supportedHeight;
+ supportedHeight=function(x,y){
+  const value=support99(x,y),cuts=collisionTiles.get(collisionKey(x,y))?.cleared99;
+  if(!cuts)return value;
+  const level=laneHeight48(x,y);
+  if(!Number.isFinite(level)||Math.abs(value-level)>.38)return value;
+  for(const [X,Y,u,v,s,t,inv] of cuts){
+   const a=((x-X)*t-(y-Y)*s)*inv,b=(u*(y-Y)-v*(x-X))*inv;
+   if(a>=0&&b>=0&&a+b<=1)return level
+  }
+  return value
+ };
  seatLakeLamps(objects["街道 · 白色弯臂与灯罩"]);prepareWalkTiles72();buildSurfaces76();shoreSetup74();setupSharing();e25ConfigureWideRiders();
  // Slab undersides share their vertices and stay in the model.
  let freedBottomBytes=0,freedBottomTriangles=0;
