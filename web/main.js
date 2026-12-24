@@ -45,7 +45,7 @@ function prefetch(){
   queue.push(task)
  }
 }
-const campusBytes=new Response(new ReadableStream({
+let campusBytes=readCampus(new ReadableStream({
  async pull(controller){
   prefetch();
   controller.enqueue(await queue.shift());
@@ -55,7 +55,7 @@ const campusBytes=new Response(new ReadableStream({
   if(label)label.textContent='校园模型加载中 '+partIndex+' / '+modelParts.length;
   if(partIndex===modelParts.length)controller.close();
  }
-}).pipeThrough(new DecompressionStream('gzip'))).arrayBuffer().then(restore85);
+}).pipeThrough(new DecompressionStream('gzip')));
 campusBytes.catch(()=>window.dispatchEvent(new Event('campus-load-error')));
 const [campusMarks,campusNav,streetRoutes,sceneData]=await Promise.all(
  ['marks','nav','routes','site'].map(key=>getFile('./web/data/'+key+'.json'))
@@ -92,6 +92,22 @@ const streams87=zones87.map(([file,x,z,X,Z,bytes,count])=>({
  file,bytes,count,box:new T.Box3(new V(x,-8,z),new V(X,72,Z)),retry:0,distance:Infinity
 }));
 let pending87=0,removed87=0,failed87=0,next87=0;
+const streamAhead=new V();
+let zoneDecodeTail=Promise.resolve();
+
+// Keep two downloads in flight but start at most one detail decode per frame.
+// Recheck demand after waiting, since the player may have teleported.
+function decodeZone(zone,bytes){
+ const job=zoneDecodeTail.then(async()=>{
+  await new Promise(requestAnimationFrame);
+  if(!zone.wanted||zone.request.signal.aborted)return null;
+  const raw=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  if(!zone.wanted)return null;
+  return decode(restore85(raw))
+ });
+ zoneDecodeTail=job.then(()=>{},()=>{});
+ return job
+}
 function disposeZone87(group){
  group.removeFromParent();
  for(const mesh of group.children){
@@ -107,10 +123,11 @@ async function loadZone87(zone){
  try{
   const bytes=await assetBytes('./web/data/'+zone.file,{signal:ctrl.signal,reload:!!zone.attempt});
   if(bytes.byteLength!==zone.bytes)throw Error('incomplete detail');
-  const raw=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  clearTimeout(timer);
   if(!zone.wanted)return;
-  group=await decode(restore85(raw));
- cut89(group);
+  group=await decodeZone(zone,bytes);
+  if(!group||!zone.wanted)return;
+  cut89(group);
   if(group.children.length!==zone.count)throw Error('invalid detail count');
   if(!zone.wanted)return;
   finishMaterials87(group);
@@ -118,6 +135,7 @@ async function loadZone87(zone){
    const geo=mesh.geometry;
    geo.computeBoundingBox();geo.computeBoundingSphere();
    mesh.userData.range87=geo.boundingSphere.radius<7?112:190;
+   mesh.visible=false;
    mesh.matrixAutoUpdate=false;
   }
   world.add(group);zone.group=group;group=null;zone.retry=0;zone.attempt=0;
@@ -138,16 +156,23 @@ function streamView87(){
  if(!streams87.length)return;
  const now=performance.now(),eye=cam.position,q=e25QualityProfile(),scale=q.world;
  if(now>=next87){
-  next87=now+105;
+  // Predict up to two seconds of ground travel independently of camera orbit.
+  const lead=playing&&(driving||riding)?clamp(speed*2,-24,64):0;
+  next87=now+(Math.abs(lead)>18?65:105);
+  streamAhead.copy(eye);
+  streamAhead.x+=Math.sin(yaw)*lead;
+  streamAhead.z-=Math.cos(yaw)*lead;
   const queue=[];
   for(const a of streams87){
    const d=a.distance=a.box.distanceToPoint(eye);
-   a.wanted=d<(a.group||a.request?345:238)*scale+32;
+   const ahead=lead?Math.min(d,a.box.distanceToPoint(streamAhead)):d;
+   a.wanted=ahead<(a.group||a.request?345:238)*scale+32;
    if(!a.wanted){
     if(a.request)a.request.abort();
     if(a.group){disposeZone87(a.group);a.group=null;removed87++}
    }else if(!a.group&&!a.request&&now>=a.retry){
-    a.priority=d+(e25ViewFrustum.intersectsBox(a.box)?0:125);
+    const inView=e25ViewFrustum.intersectsBox(a.box);
+    a.priority=inView?ahead:ahead+(ahead<d?30:125);
     queue.push(a)
    }
   }
@@ -156,7 +181,9 @@ function streamView87(){
  }
  for(const a of streams87)if(a.group)for(const mesh of a.group.children){
   const g=mesh.geometry;
-  mesh.visible=g.boundingBox.distanceToPoint(eye)<mesh.userData.range87*scale;
+  // Leave a small exit margin so windows do not flicker at the threshold.
+  const range=mesh.userData.range87*scale+(mesh.visible?12:0);
+  mesh.visible=g.boundingBox.distanceToPoint(eye)<range;
  }
 }
 window.campusZones=()=>({total:streams87.length,loaded:streams87.filter(a=>a.group).map(a=>a.file),
@@ -223,10 +250,18 @@ function resizeSign87(image,limit){
  return c
 }
 async function decode(region){
- const buf=region||await campusBytes;
  let slice=performance.now();
- const dv=new DataView(buf),len=dv.getUint32(12,true),g=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,20,len)));
- function baseArray(i){const ac=g.accessors[i],v=g.bufferViews[ac.bufferView],C={5121:Uint8Array,5123:Uint16Array,5125:Uint32Array,5126:Float32Array}[ac.componentType];return new C(buf,28+len+v.byteOffset,v.byteLength/C.BYTES_PER_ELEMENT)}
+ const archive=region?null:await campusBytes;
+ if(!region)campusBytes=null;
+ const len=region?new DataView(region).getUint32(12,true):0;
+ const g=archive?archive.g:JSON.parse(new TextDecoder().decode(new Uint8Array(region,20,len)));
+ function dataView(v,C=Uint8Array){
+  return archive?new C(archive.view(v)):new C(region,28+len+v.byteOffset,v.byteLength/C.BYTES_PER_ELEMENT)
+ }
+ function baseArray(i){
+  const ac=g.accessors[i],C={5121:Uint8Array,5123:Uint16Array,5125:Uint32Array,5126:Float32Array}[ac.componentType];
+  return dataView(g.bufferViews[ac.bufferView],C)
+ }
  // Shared data on disk must stay independently editable by the placement routines.
  const localArrays=new Map(),seenViews=new Set(),originalMeshes=g.meshes;
  function rawArray(i){return localArrays.get(i)??baseArray(i)}
@@ -262,7 +297,11 @@ async function decode(region){
  }
  for(let n of g.nodes){
   if(n.mesh===undefined||/^紫荆 · 花梗/.test(n.name))continue;
-  if(performance.now()-slice>32){await new Promise(ok=>setTimeout(ok,0));slice=performance.now()}
+  if(performance.now()-slice>(region?4:32)){
+   if(region)await new Promise(requestAnimationFrame);
+   else await new Promise(ok=>setTimeout(ok,0));
+   slice=performance.now()
+  }
   let p=g.meshes[n.mesh].primitives[0],a=p.attributes,b=new T.BufferGeometry();
   b.setAttribute('position',new T.BufferAttribute(arr(a.POSITION),3));b.setAttribute('color',new T.BufferAttribute(arr(a.COLOR_0),4,true));const ps=g.meshes[n.mesh].primitives,rm=new Uint8Array(b.attributes.position.count*2);
   const indices=ps.map(v=>arr(v.indices)),all=indices.length===1?indices[0]:new indices[0].constructor(indices.reduce((t,i)=>t+i.length,0));
@@ -298,7 +337,7 @@ async function decode(region){
    let map=plan?signMap33(plan,b):textureCache.get(img.bufferView);
    if(!map){
     map=new T.Texture();map.flipY=false;map.colorSpace=T.SRGBColorSpace;textureCache.set(img.bufferView,map);
-    textures.push(createImageBitmap(new Blob([new Uint8Array(buf,28+len+view.byteOffset,view.byteLength)],{type:img.mimeType})).then(x=>{map.image=resizeSign87(x,640);if(map.image!==x)x.close();map.needsUpdate=true;dirty=true}))
+    textures.push(createImageBitmap(new Blob([dataView(view)],{type:img.mimeType})).then(x=>{map.image=resizeSign87(x,640);if(map.image!==x)x.close();map.needsUpdate=true;dirty=true}))
    }
    mat.map=map;mat.alphaTest=.34;mat.vertexColors=false;
    if(plan)mat.userData.inscription=plan.text;
@@ -665,13 +704,14 @@ function setupLake(){
  };
  study.materials.push({o:lake,orig,fresh});lake.material=fresh;
 }
+const lakeFrustum=new T.Frustum(),lakeVP=new T.Matrix4();
 function renderLake(){
  const {lake,rt,mirror}=life;
  life.hasReflection=false;
  life.valid.value=0;
  if(!study.enabled||!lake.visible||cam.position.y<.26||cam.position.y>670)return;
  cam.updateMatrixWorld();
- const fr=new T.Frustum().setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
+ const fr=lakeFrustum.setFromProjectionMatrix(lakeVP.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
  if(!life.bounds.some(b=>fr.intersectsBox(b)&&(!playing||b.distanceToPoint(cam.position)<68)))return;
  const overview=!playing&&controls.getDistance()>180;
  const sz=study.eyeSize.value,k=playing?Math.min(.31,448/sz.x):overview?Math.min(.34,620/sz.x):Math.min(.62,1080/sz.x);
@@ -1770,7 +1810,7 @@ const walkChunks=[],walkLeaves=[],walkDecor=[];
 // Build the roaming indices once, after roads, lawns and river paths have
 // their final vertex buffers. Earlier chunks retained the old ground level.
 function prepareWalkTiles72(){
- // Share the original vertex buffers. Each chunk uses a local index and bounds.
+ // Each chunk draws a range of the shared index buffer with its own bounds.
  const tiles=[objects['沿街楼宇 · 窗台与窗格'],objects['行道树 · 湖岸 · 山林'],objects['道路与人行道'],objects['山体与校园绿地'],objects['校内景观'],
   ...([...plants.children,...world.children]).filter(o=>o.isMesh&&!o.isInstancedMesh&&/场景细节[.](041|042|177|178|303|571)|街道 · 白色弯臂|行道树 · 湖岸|紫荆 · 花梗|环湖步道|车道标线|人行道与路缘石|亲水步道|校区围墙|排水沟|道路标线/.test(o.name))];
  for(const mesh of new Set(tiles)){
@@ -1951,7 +1991,7 @@ function makePost(walk=false){
 function renderFinal(){
  if(!study.enabled||!r.capabilities.isWebGL2){r.render(scene,cam);return}
  const lightweight=playing||controls.getDistance()>230;
- const {target,post,ortho,u}=playing?(life.walkFx??=makePost(true)):lightweight?(life.farFx??=makePost(true)):(life.fx??=makePost());
+ const {target,post,ortho,u}=lightweight?(life.walkFx??=makePost(true)):(life.fx??=makePost());
  const sz=study.eyeSize.value;
  target.setSize(sz.x,sz.y);u.clarity.value=playing&&walkQuality?.32:0;u.inside.value=!!hall||indoor;u.walk.value=lightweight;
  u.clipZ.value.set(cam.near,cam.far);u.lens.value=cam.projectionMatrix.elements[5]*.5*sz.y;u.warm.value=study.warm||0;
@@ -2523,7 +2563,9 @@ function syncLOD(){
  cam.updateMatrixWorld();lodFrustum.setFromProjectionMatrix(lodMatrix.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
  const {x,y,z}=lastEye;
  for(const {p,ranges,parts,matrices,tiles,bounds} of linked){
-  for(const o of parts)o.count=0;
+  for(const o of parts){
+   o.count=0;o.lodStart=Infinity;o.lodEnd=0
+  }
   // Walking uses the animated turf instead of the static grass proxies.
   if(study.turf?.visible&&/样丛/.test(parts[0]?.name||'')){
    for(const o of parts)o.visible=false;
@@ -2543,10 +2585,27 @@ function syncLOD(){
     let level=0;while(level<ranges.length-1&&d>ranges[level]**2)level++;
     if(level>0&&d<116*116&&p[j]>22&&p[j]<160&&p[j+2]<-469&&p[j+2]>-615&&parts[0].name.startsWith('阔叶树样株'))level=0;
     const o=parts[level],dst=o.instanceMatrix.array,at=o.count++*16;
-    for(let t=0;t<16;t++)dst[at+t]=matrices[k+t]
+    // A camera turn often leaves long runs of instances in the same slots.
+    // Only submit changed transforms, even when the new draw count shrinks.
+    for(let t=0;t<16;t++)if(dst[at+t]!==matrices[k+t]){
+     for(;t<16;t++)dst[at+t]=matrices[k+t];
+     if(at<o.lodStart)o.lodStart=at;
+     o.lodEnd=at+16;
+     break
+    }
    }
   }
-  for(const o of parts){o.visible=o.count>0;if(o.count){o.instanceMatrix.clearUpdateRanges();o.instanceMatrix.addUpdateRange(0,o.count*16);o.instanceMatrix.needsUpdate=true}}
+  for(const o of parts){
+   o.visible=o.count>0;
+   if(!o.lodEnd)continue;
+   const attr=o.instanceMatrix;
+   // Keep any ranges queued while a parent or layer was hidden.
+   for(const {start,count} of attr.updateRanges){
+    o.lodStart=Math.min(o.lodStart,start);o.lodEnd=Math.max(o.lodEnd,start+count)
+   }
+   attr.clearUpdateRanges();attr.addUpdateRange(o.lodStart,o.lodEnd-o.lodStart);
+   attr.needsUpdate=true
+  }
  }
 }
 
@@ -2881,7 +2940,10 @@ function buildVolumes(){
  for(const side of sideCells.values())addVolume87(body,side,'道路实体侧壁',sideMat);
  const bottomMat=new T.MeshStandardMaterial({color:0x302f2c,roughness:.98,metalness:0,flatShading:true});
  for(const bottom of bottomCells.values())addVolume87(body,bottom,'道路实体底面',bottomMat);
- if(body.children.length)scene.add(body);
+ if(body.children.length){
+  scene.add(body);
+  walkTrim.push(...body.children)
+ }
  climate.roadVolumes=body;climate.roadBottoms=body.children.find(o=>o.name==='道路实体底面');
  physicalVolumes.sideTriangles=sideCount*2;physicalVolumes.bottomTriangles=baseCount;
  // Confirm the structural building shells are full 3-D volumes rather than
@@ -7864,6 +7926,8 @@ function enter(){
  if(playing)return;
  if(!navMap)makeMap();
  let initial=focus?.name||(active==='全校'?'图书馆':active);
+ // Close aerial views and the library mirror are inactive during play.
+ life.fx?.target.setSize(1,1);study.reflection?.setSize(1,1);
  playing=true;updateSize();player.visible=true;controls.enabled=false;flying=null;keys={};last=performance.now();
  document.body.classList.add('playing');$('pins').hidden=true;
  cam.fov=64;cam.far=550;cam.near=.125;cam.updateProjectionMatrix();
@@ -9897,7 +9961,8 @@ async function loadingPhase(text){
 }
 async function start(){
  scene=new T.Scene();cam=new T.PerspectiveCamera(37,1,1,11000);
- r=new T.WebGLRenderer({alpha:true,antialias:true,powerPreference:'high-performance',preserveDrawingBuffer:false,desynchronized:true,stencil:false});r.setPixelRatio(Math.min(devicePixelRatio,1.8));document.body.appendChild(r.domElement);
+ // The canvas receives a full-screen quad. Multisampling belongs to the scene target.
+ r=new T.WebGLRenderer({alpha:true,antialias:false,powerPreference:'high-performance',preserveDrawingBuffer:false,desynchronized:true,stencil:false});r.setPixelRatio(Math.min(devicePixelRatio,1.8));document.body.appendChild(r.domElement);
  hardwareProfile=detectHardware(r);updateSize();window.hardwareCheck=hardwareSummary;
  if(window.IntersectionObserver)new IntersectionObserver(([entry])=>{
   screenVisible86=entry.isIntersecting;
@@ -10511,22 +10576,20 @@ fallPose=function(root,f){
  root.position.y+=.198*a+.052*kiss-.044*s.crouch-.012*s.brace
 };
 
-// Running and jumping need a stable render target and stable vegetation LOD.
-// Debounce both kinds of work: rebuild LOD at most ~14-22 times/s and only
-// change quality after several consecutive slow samples while not sprinting
-// or airborne, avoiding visible pops and periodic hitches in motion.
+// Throttle small changes only while the previous view still covers the camera.
 const e25OldSyncLOD=syncLOD;
 let e25NextLodSync=0,e25SlowSamples=0,e25FastSamples=0;
 window.__e25MotionPerf={lodCalls:0,lodAirCalls:0,lodMs:0,lodMax:0};
 syncLOD=function(){
  const now=performance.now();
  const airborne=air>0||vertical>0||landingTime>0;
- // A jump changes camera height by roughly 1.5-2 m while horizontal movement is
- // continuous. Do not rebuild any instance buffers for that vertical motion;
- // the guard band around the last ground-level LOD remains valid until landing.
- if(airborne){e25NextLodSync=Math.max(e25NextLodSync,now+180);return}
- if(now<e25NextLodSync){walkTrimUpdate();return}
- const movingFast=air>0||vertical>0||run||keys.ShiftLeft||keys.ShiftRight||Math.abs(speed)>3.15;
+ // A fast turn, a teleport or a new lens invalidates the last culling pass.
+ // Vertical bobbing alone can stay inside the two-metre guard band.
+ const shift=(cam.position.x-lastEye.x)**2+(cam.position.z-lastEye.z)**2;
+ const covered=shift<4&&Math.abs(cam.position.y-lastEye.y)<2&&
+  Math.abs(lodEye.dot(cam.quaternion))>.9998&&lodAspect===cam.aspect&&lodFar===cam.far&&lodFov===cam.fov;
+ if(covered&&(airborne||now<e25NextLodSync)){walkTrimUpdate();return}
+ const movingFast=airborne||run||keys.ShiftLeft||keys.ShiftRight||Math.abs(speed)>3.15;
  e25NextLodSync=now+(movingFast?130:52);
  const t0=performance.now();e25OldSyncLOD();
  const spent=performance.now()-t0,stat=window.__e25MotionPerf;
@@ -10721,7 +10784,7 @@ setWalkQuality=function(level,save=true){
 renderFinal=function(){
  if(!study.enabled||!r.capabilities.isWebGL2){r.render(scene,cam);return}
  const lightweight=playing||controls.getDistance()>230;
- const {target,post,ortho,u}=playing?(life.walkFx??=makePost(true)):lightweight?(life.farFx??=makePost(true)):(life.fx??=makePost());
+ const {target,post,ortho,u}=lightweight?(life.walkFx??=makePost(true)):(life.fx??=makePost());
  const sz=study.eyeSize.value;target.setSize(sz.x,sz.y);u.clarity.value=playing?e25QualityProfile().clarity:0;
  u.inside.value=!!hall||indoor;u.walk.value=lightweight;u.clipZ.value.set(cam.near,cam.far);
  u.lens.value=cam.projectionMatrix.elements[5]*.5*sz.y;u.warm.value=study.warm||0;
@@ -11002,7 +11065,7 @@ renderLake=function(){
  const {lake,rt,mirror}=life;life.hasReflection=false;life.valid.value=0;
  if(!study.enabled||!lake.visible||cam.position.y<-3||cam.position.y>670)return;
  cam.updateMatrixWorld();
- const fr=new T.Frustum().setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
+ const fr=lakeFrustum.setFromProjectionMatrix(lakeVP.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
  if(!life.bounds.some(b=>fr.intersectsBox(b)&&(!playing||b.distanceToPoint(cam.position)<68)))return;
  const overview=!playing&&controls.getDistance()>180,q=e25QualityProfile(),sz=study.eyeSize.value;
  const targetPx=playing?q.reflection:overview?Math.min(1040,q.reflection*1.38):Math.min(1560,q.reflection*2.25);
@@ -11089,11 +11152,13 @@ function e25UpdateViewDetails(){
  if(!cam)return;
  cam.updateMatrixWorld();
  e25ViewFrustum.setFromProjectionMatrix(e25ViewVP.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
+ const scale=e25QualityProfile().world;
  e25ViewCamera.copy(cam.position);let culled=0;
  for(const d of e25ViewDetails){
   e25ViewSphere.copy(d.sphere).applyMatrix4(d.mesh.matrixWorld);
-  const dist=e25ViewSphere.center.distanceTo(e25ViewCamera);
-  const show=d.surface?(!playing||e25ViewSphere.distanceToPoint(e25ViewCamera)<d.maxDistance):e25ViewFrustum.intersectsSphere(e25ViewSphere)&&dist<d.maxDistance*e25QualityProfile().world;
+  const range=d.surface?d.maxDistance+e25ViewSphere.radius:d.maxDistance*scale;
+  const near=e25ViewSphere.center.distanceToSquared(e25ViewCamera)<range*range;
+  const show=d.surface?(!playing||near):near&&e25ViewFrustum.intersectsSphere(e25ViewSphere);
   if(d.mesh.visible!==show)d.mesh.visible=show;
   if(!show)culled++
  }
@@ -11904,7 +11969,7 @@ async function e25EnableVisuals(){
  world.traverse(o=>{
   if(!o.isMesh)return;
   const name=o.name||o.parent?.name||'';
-  if(/道路实体底面|道路实体侧壁|车道标线|边线与分向线|排水沟|井盖|路缘石|编网|灯罩/.test(name))walkTrim.push(o);
+  if(/车道标线|边线与分向线|排水沟|井盖|路缘石|编网|灯罩/.test(name))walkTrim.push(o);
   if(!name.startsWith('场景细节.')||o.isInstancedMesh||clickable.includes(o))return;
   const g=o.geometry;
   if(!g.boundingSphere)g.computeBoundingSphere();
@@ -11930,7 +11995,7 @@ async function e25EnableVisuals(){
  campusReceivers28();
  avenueLightField28();
  e25ViewDetails.sort((a,b)=>a.maxDistance-b.maxDistance);
- for(const fx of [life.walkFx,life.farFx,life.fx])e25PatchPost(fx);
+ for(const fx of [life.walkFx,life.fx])e25PatchPost(fx);
  // Static normals use normalized 16-bit components. Preserve shared attributes.
  const packedNormals=new WeakMap();
  world.traverse(o=>{
@@ -11956,7 +12021,7 @@ async function e25EnableVisuals(){
   if(!scene.fog)scene.fog=new T.FogExp2(0xc5dae8,.001);
   models76();
   updateLampLights(controls.target);
-  const posts=[life.walkFx??=makePost(true),life.farFx??=makePost(true),life.fx??=makePost()];
+  const posts=[life.walkFx??=makePost(true),life.fx??=makePost()];
   r.setRenderTarget(posts[0].target);
   const ready=r.compileAsync(scene,cam);
   r.setRenderTarget(prevTarget);
@@ -11967,7 +12032,7 @@ async function e25EnableVisuals(){
   probe.position.sub(controls.target).setLength(980).add(controls.target);
   probe.near=6;probe.updateProjectionMatrix();
   syncLOD();updateWalkDetail();e25UpdateViewDetails();
-  const target=posts[1].target;
+  const target=posts[0].target;
   try{
    const shadowCamera=light.shadow.camera;
    const cx=Math.round(controls.target.x/124)*124,cz=Math.round(controls.target.z/124)*124;
@@ -11980,21 +12045,7 @@ async function e25EnableVisuals(){
  finally{
   r.setRenderTarget(prevTarget);
   window.__warmReady=true;r.shadowMap.needsUpdate=true;dirty=true;
-  const prepareBag=()=>{
-   const K=kit76;
-   if(K.open||K.display||!K.templates?.[activeProfile?.avatar]||document.hidden)return;
-   try{
-    category77(0,'');
-    const {renderer,stage,camera}=K.display;
-    renderer.setSize(96,96,false);
-    camera.position.set(0,2.41,-7);camera.lookAt(0,.91,0);
-    renderer.compileAsync(stage,camera).then(()=>{
-     if(!K.open&&K.display.id==='')renderer.render(stage,camera)
-    }).catch(()=>{})
-   }catch(e){console.warn('工具预览将在打开时加载',e)}
-  };
-  if(window.requestIdleCallback)requestIdleCallback(prepareBag,{timeout:2300});
-  else setTimeout(prepareBag,1100)
+  // The separate inventory renderer is created on first open by category77.
  }
 }
 
@@ -14542,19 +14593,75 @@ function seatRoads48(){
 const raceRoutes58=[[[348.373,547.075],[314.933,534.701],[279.218,520.079],[272.532,526.47],[259.714,524.044],[209.67,514.595],[188.324,510.563],[159.043,503.606],[140.002,497.635],[125.079,492.34],[57.525,467.792],[34.316,458.575],[-33.389,508.281],[-40.448,513.831],[-76.757,542.4],[-94.711,531.998],[-108.485,525.817],[-122.663,523.801],[-136.306,523.668],[-152.105,523.535],[-166.625,521.973],[-183.974,518.694],[-197.748,513.731],[-211.251,507.55],[-223.536,500.438],[-234.743,492.107],[-245.013,482.303],[-249.766,476.676],[-254.196,471.425],[-262.292,460.824],[-268.645,449.668],[-273.912,437.992],[-278.231,426.04],[-282.833,403.917],[-283.628,400.118],[-290.113,360.902],[-306.717,361.434]],[[275.956,331.513],[240.995,323.648],[216.658,318.164],[202.682,328.788],[187.307,340.054],[141.24,375.514],[133.124,381.684],[113.58,398.489],[77.553,425.796],[76.385,426.682],[34.316,458.575],[2.688,440.13],[-36.168,414.031],[-94.831,357.313],[-98.476,352.594],[-130.799,310.731],[-144.664,288.609],[-153.253,273.045],[-163.503,251.476],[-251.155,279.935],[-302.427,298.49],[-305.478,299.709],[-295.379,334.05],[-290.113,360.902],[-306.717,361.434],[-321.71,361.977]],[[421.979,377.729],[447.836,335.49],[441.875,332.311],[412.191,316.026],[384.149,322.983],[374.915,325.276],[334.357,332.632],[308.902,333.374],[275.956,331.513],[240.995,323.648],[216.658,318.164],[202.682,328.788],[187.307,340.054],[141.24,375.514],[133.124,381.684],[113.58,398.489],[77.553,425.796],[76.385,426.682],[34.316,458.575],[2.688,440.13],[-36.168,414.031],[-94.831,357.313],[-98.476,352.594],[-130.799,310.731],[-144.664,288.609],[-153.253,273.045],[-163.503,251.476],[-251.155,279.935],[-302.427,298.49],[-305.478,299.709],[-295.379,334.05]],[[187.307,340.054],[202.682,328.788],[216.658,318.164],[240.995,323.648],[275.956,331.513],[308.902,333.374],[334.357,332.632],[374.915,325.276],[384.149,322.983],[412.191,316.026],[441.875,332.311],[447.836,335.49],[470.552,284.488],[484.851,241.85],[496.521,195.456],[504.606,154.601],[508.11,110.534],[492.231,93.563],[471.126,76.957],[444.614,60.551],[417.871,51.035],[394.832,46.482],[393.211,46.161],[365.893,45.275],[338.807,45.973],[338.787,33.854],[338.807,29.234],[339.059,-46.737],[339.089,-56.397],[339.331,-125.699],[406.18,-125.334]],[[600.133,795.372],[572.231,798.463],[570.569,798.441],[569.15,798.219],[568.002,797.798],[567.206,797.189],[566.441,796.28],[565.716,795.184],[564.76,793.378],[552.465,766.437],[528.611,723.81],[506.046,693.235],[471.882,654.552],[433.911,611.658],[409.866,585.061],[394.873,571.812],[380.796,562.628],[348.373,547.075],[314.933,534.701],[279.218,520.079],[272.532,526.47],[259.714,524.044],[209.67,514.595],[188.324,510.563],[159.043,503.606],[140.002,497.635],[125.079,492.34],[57.525,467.792],[34.316,458.575],[-33.389,508.281],[-40.448,513.831],[-76.757,542.4],[-68.863,551.827],[-60.546,562.883],[-55.149,572.82],[-51.222,581.184],[-48.664,590.411],[-46.711,601.389]],[[380.796,562.628],[348.373,547.075],[314.933,534.701],[279.218,520.079],[272.532,526.47],[259.714,524.044],[209.67,514.595],[188.324,510.563],[159.043,503.606],[140.002,497.635],[125.079,492.34],[57.525,467.792],[34.316,458.575],[-33.389,508.281],[-40.448,513.831],[-76.757,542.4],[-68.863,551.827],[-60.546,562.883],[-55.149,572.82],[-51.222,581.184],[-48.664,590.411],[-46.711,601.389],[-46.499,613.11],[-47.748,623.999],[-51.091,639.297],[-54.192,651.915],[-58.23,668.255],[-60.093,683.741],[-60.254,690.056],[-61.221,701.466],[-60.183,713.208],[-58.925,721.738],[-55.954,732.085],[-52.309,743.639],[-48.523,753.576],[-45.422,762.305],[-41.908,769.018],[-38.666,776.806],[-23.683,812.122],[-18.547,820.585],[-6.263,825.692],[14.943,828.639],[22.102,829.58]],[[406.18,-125.334],[339.331,-125.699],[339.089,-56.397],[339.059,-46.737],[338.807,29.234],[338.787,33.854],[338.807,45.973],[326.855,47.789],[287.062,53.86],[273.338,56.585],[261.174,60.185],[214.252,74.066],[190.599,80.369],[159.234,82.131],[130.919,79.572],[103.249,70.388],[94.288,82.33],[85.588,93.806],[78.972,106.136],[74.754,113.957],[72.478,121.966],[71.723,132.302],[73.304,146.802],[75.338,155.055],[77.956,165.657],[81.882,179.216],[89.173,198.558],[103.37,225.864],[124.415,254.644],[136.085,267.794],[152.276,282.405],[170.874,294.835],[175.465,297.504],[216.658,318.164],[222.75,313.556]]];
 
 
+// The main GLB is much larger than the active scene. Fill its non-overlapping
+// buffer views directly so a surviving mesh never pins the entire archive.
+async function readCampus(stream){
+ const reader=stream.getReader(),decoder=new TextDecoder();
+ let block,at=0,pos=0;
+ async function read(count,skip=false){
+  const out=skip?null:new Uint8Array(count);
+  for(let i=0;i<count;){
+   if(!block||at===block.length){
+    const {done,value}=await reader.read();
+    if(done)throw Error('校园模型未读完');
+    block=value;at=0
+   }
+   const n=Math.min(count-i,block.length-at);
+   if(out)out.set(block.subarray(at,at+n),i);
+   at+=n;i+=n;pos+=n
+  }
+  return out
+ }
+ try{
+  const header=new DataView((await read(20)).buffer);
+  const end=header.getUint32(8,true),len=header.getUint32(12,true);
+  if(header.getUint32(0,true)!==0x46546c67||len+28>end)throw Error('校园模型头异常');
+  const g=JSON.parse(decoder.decode(await read(len)));
+  const views=new Map();
+  for(const v of [...g.bufferViews].sort((a,b)=>a.byteOffset-b.byteOffset)){
+   const offset=28+len+v.byteOffset;
+   if(offset<pos||offset+v.byteLength>end)throw Error('校园模型分块范围异常');
+   await read(offset-pos,true);
+   views.set(offset,(await read(v.byteLength)).buffer)
+  }
+  await read(end-pos,true);
+  const tail=[block.subarray(at)];
+  for(;;){
+   const {done,value}=await reader.read();
+   if(done)break;
+   tail.push(value)
+  }
+  const table=await new Blob(tail).arrayBuffer(),size=table.byteLength-4;
+  if(size<0||new DataView(table).getUint32(size,true)!==size)throw Error('校园模型长度异常');
+  restoreViews85(JSON.parse(decoder.decode(new Uint8Array(table,0,size))),(offset,length)=>{
+   const buf=views.get(offset);
+   if(buf?.byteLength!==length)throw Error('校园模型分块不匹配');
+   return new Uint8Array(buf)
+  });
+  return {g,view:v=>views.get(28+len+v.byteOffset)}
+ }catch(error){
+  await reader.cancel(error).catch(()=>{});
+  throw error
+ }finally{reader.releaseLock()}
+}
+
 function restore85(buf){
  const end=buf.byteLength-4, start=end-new DataView(buf).getUint32(end,true);
  const table=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,start,end-start)));
  if(new DataView(buf).getUint32(8,true)!==start)throw Error('校园模型长度异常');
+ restoreViews85(table,(offset,length)=>new Uint8Array(buf,offset,length));
+ return buf
+}
+function restoreViews85(table,view){
  let tmp=new Uint8Array(0);
  for(const [offset,length,count,type,mode] of table){
-  const stride=length/count, bytes=new Uint8Array(buf,offset,length);
+  const stride=length/count, bytes=view(offset,length);
   if(tmp.length<length)tmp=new Uint8Array(length);
   for(let c=0,k=0;c<stride;c++)for(let j=c;j<length;j+=stride)tmp[j]=bytes[k++];
   bytes.set(tmp.subarray(0,length));
   if(mode===1)continue;
   const C=type===5121?Uint8Array:type===5123?Uint16Array:Uint32Array;
-  const a=new C(buf,offset,length/C.BYTES_PER_ELEMENT);
+  const a=new C(bytes.buffer,bytes.byteOffset,length/C.BYTES_PER_ELEMENT);
   if(mode>18){
    const lag=mode-18;
    for(let i=lag;i<a.length;i++)a[i]^=a[i-lag];
@@ -14566,5 +14673,4 @@ function restore85(buf){
    for(let i=lag;i<a.length;i++)a[i]+=a[i-lag];
   }
  }
- return buf;
 }

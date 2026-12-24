@@ -26,7 +26,7 @@
    <div class="profile-name"><input id="profileName" name="profileName" maxlength="16" placeholder="输入你的昵称" value="花江同学"><button type="button" id="profileRandom">换一个</button></div>
    <div class="profile-init" id="profileInit" role="status"><i></i><span>初始化信息：选择人物并填写昵称</span></div>
    <button class="profile-start" id="profileStart" type="submit"><span>进入校园总览</span><b>→</b></button>
-   <small class="profile-note">首次加载约 53 MiB，建议使用 Wi-Fi。角色信息仅保存在当前浏览器，不会上传；在校园地图中可点击“已初始化”信息条返回本界面修改。</small>
+   <small class="profile-note" id="profileNote"><a id="downloadCampus" style="color:#006356;font-size:13px;font-weight:700;text-underline-offset:3px" href="https://github.com/vkhhb/huajiang-campus/archive/refs/heads/main.zip">↓ 下载离线版 ZIP</a>　解压后打开「离线启动.html」<br>首次在线加载约 53 MiB。角色仅保存在本机，可点击地图中的“已初始化”修改。</small>
   </form>
  </div>
  <small id="profileNotice" style="z-index:1;text-align:center;white-space:nowrap;font-size:min(11px,4vw);line-height:1.6;color:#fff;opacity:.6;text-shadow:0 1px 3px #001820">非官方校园模拟，仅供学习与娱乐。<a href="./LICENSE.txt" target="_blank" rel="noopener" style="color:inherit;text-underline-offset:3px">免责声明</a></small>
@@ -105,12 +105,33 @@
  let saved=null;try{saved=JSON.parse(localStorage.getItem(key)||'null')}catch{}
  let avatar=saved?(Object.hasOwn(labels,saved.avatar)?saved.avatar:'milkfrog'):'boy',suggestion=0,loaded=false;
  nameInput.value=saved?.name||suggestions[0];
+ const offline=location.protocol==='file:';
+ const folder=document.createElement('input');
+ let offlineURL;
+ if(offline){
+  folder.type='file';folder.webkitdirectory=true;folder.multiple=true;
+  const helper=document.createElement('script');
+  helper.src='./offline.js';document.head.append(helper);
+  document.getElementById('profileNote').textContent='离线模式 · 请选择本离线包中的 web 文件夹。浏览器可能提示“上传”，文件只在本机读取，无需联网。';
+  start.querySelector('span').textContent='选择 web 文件夹并进入';
+  folder.onchange=async()=>{
+   if(!folder.files.length)return;
+   start.disabled=true;
+   try{
+    if(!window.prepareCampusFiles)throw Error('请先完整解压离线包，再打开离线启动.html');
+    offlineURL=await window.prepareCampusFiles(folder.files);
+    start.disabled=false;form.requestSubmit()
+   }catch(error){
+    init.textContent=error.message;folder.value='';start.disabled=false
+   }
+  }
+ }
  function loadCampus(){
 
   if(loaded)return;loaded=true;
-  const script=document.createElement('script');script.type='module';script.src='./web/main.js?v=fb49a5aa6bd3';script.dataset.campus='1';
+  const script=document.createElement('script');script.type='module';script.src=offlineURL||'./web/main.js?v=1555c27bd3da';script.dataset.campus='1';
   function failed(){
-   const msg='加载未完成，请检查网络及 WebGL 2 支持，刷新后重试。';
+   const msg=offline?'离线加载失败，请完整解压文件并使用支持 WebGL 2 的浏览器。':'加载未完成，请检查网络及 WebGL 2 支持，刷新后重试。';
    init.textContent=msg;
    const loading=document.getElementById('loading');
    if(loading)loading.textContent=msg;
@@ -132,6 +153,7 @@
  form.onsubmit=e=>{
   e.preventDefault();const name=nameInput.value.trim();if(!name){init.textContent='初始化信息：请先填写昵称';init.parentNode.classList.add('error');nameInput.focus();return}
   
+  if(offline&&!offlineURL){folder.click();return}
   saved={name,avatar,initialized:true,at:Date.now()};try{localStorage.setItem(key,JSON.stringify(saved))}catch{}
   if(chip){chip.hidden=false;chip.dataset.avatar=avatar;chipText.textContent='已初始化 · '+labels[avatar][0]+' · '+name}
   const ready=window.__campusReady===true;
@@ -144,7 +166,7 @@
  };
  window.openProfileSetup=()=>{box.hidden=false;box.classList.remove('leaving');render();nameInput.focus()};
  window.readHuajiangProfile=()=>saved||JSON.parse(localStorage.getItem(key)||'null');
-  render();loadCampus()
+  render();if(!offline)loadCampus()
 })();
 </script>
 </body></html>
