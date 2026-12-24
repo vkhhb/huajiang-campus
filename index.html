@@ -129,7 +129,7 @@
  function loadCampus(){
 
   if(loaded)return;loaded=true;
-  const script=document.createElement('script');script.type='module';script.src=offlineURL||'./web/main.js?v=1555c27bd3da';script.dataset.campus='1';
+  const script=document.createElement('script');script.type='module';script.src=offlineURL||'./web/main.js?v=9beed2f759fa';script.dataset.campus='1';
   function failed(){
    const msg=offline?'离线加载失败，请完整解压文件并使用支持 WebGL 2 的浏览器。':'加载未完成，请检查网络及 WebGL 2 支持，刷新后重试。';
    init.textContent=msg;

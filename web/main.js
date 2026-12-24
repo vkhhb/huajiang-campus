@@ -1100,8 +1100,8 @@ function manualCar(a){
  const {x,y,h,angle}=a;
  if(a!==driving&&playing&&Math.abs(x-px)<10&&Math.abs(y-py)<10)nearbyCars.push(a);
  if(a===driving&&first||Math.hypot(x-cam.position.x,y+cam.position.z)>(playing?180:520))return;
- actorRoot.position.set(x,h,-y);actorRoot.scale.setScalar(1);
- actorRoot.rotation.set(a.slope||0,-angle,0,'YXZ');actorRoot.updateMatrix();
+ actorRoot.position.set(x,a.rideHeight??h,-y);actorRoot.scale.setScalar(1);
+ actorRoot.rotation.set(a.slope||0,-angle,a.bank||0,'YXZ');actorRoot.updateMatrix();
  part(life.contact,0xffffff,0,.04,0,3.38,1,6.6);motor(a)
 }
 function nearestCar(){
@@ -1122,6 +1122,7 @@ function nearestCar(){
 function takeCar(a){
  finishChat();resetMotion();resetImpact();run=false;driving=a;
  if(a.shuttle){a.wait=a.speed=a.brake=0;a.current=null}
+ a.slope=a.bank=0;a.rideHeight=a.bodyH=a.h;
  a.manual=a.paused=true;carLocation(a,a.x,a.y,a.h,a.angle);
  px=a.x;py=a.y;ground=a.h;bodyHeading=yaw=a.angle;orbit=0;pitch=first?.035:.23;
  player.visible=false;$('sit').hidden=$('hallDoor').hidden=true;
@@ -1257,34 +1258,55 @@ function animateHit79(b,dt){
 }
 
 
-// Sample each wheel on its own material instead of treating a raised curb as a wall.
-function street79(x,y){
- const v=pixel(x,y);
- return v>=153&&v!==230&&!water74(x,y)
-}
+// Compare neighbouring contacts, not the distant ends of a long wheelbase.
+// Step height and continuous grade have separate limits. Water, walls and
+// registered obstacles are tested at the local contact height on every substep.
+const tyreRows79=new Float64Array(3);
 function groundPass79(x,y,h,angle,w,l){
- if(water74(x,y)||!Number.isFinite(h))return false;
- const open=street79(px,py)&&street79(x,y);
- if(Math.abs(h-ground)>(open?.98:curbLimit(x,y)))return false;
- const shoe=.48;
- for(const t of [-1,-.5,0,.5,1])for(const u of [-1,0,1]){
-  const [X,Y]=fromSite(x,y,angle,u*(w-shoe),t*(l-shoe));
-  const z=supportedHeight(X,Y),span=Math.hypot(u*(w-shoe),t*(l-shoe));
-  if(!Number.isFinite(z)||water74(X,Y)||parkedContact(X,Y,shoe))return false;
-  const margin=open&&street79(X,Y)?.97+.21*span:.82;
-  if(Math.abs(z-h)>margin||!clearBody(X,Y,z,shoe+.05))return false
+ const a=driving,step=a.tank?1.24:a.custom77&&!a.sport?1.09:a.sport?.98:.86;
+ if(!Number.isFinite(h)||Math.abs(h-ground)>step||water74(x,y))return false;
+ const sin=Math.sin(angle),cos=Math.cos(angle);
+ const side=Math.max(.12,w-.44),stride=Math.max(.18,((a.tank?l*.72:l)-.44)/2);
+ const grade=a.tank?.56:a.custom77&&!a.sport?.47:.39;
+ const clearance=a.tank?.76:a.sport?.43:.52;
+ for(let i=-2;i<=2;i++){
+  let left;
+  for(let j=-1;j<=1;j++){
+   const X=x+sin*i*stride+cos*j*side,Y=y+cos*i*stride-sin*j*side;
+   const z=i||j?supportedHeight(X,Y):h;
+   if(!Number.isFinite(z)||water74(X,Y))return false;
+   if(i>-2&&Math.abs(z-tyreRows79[j+1])>step+grade*stride||
+      j>-1&&Math.abs(z-left)>step+grade*side||
+      Math.abs(z-h)>step+grade*Math.hypot(i*stride,j*side))return false;
+   if(!clearBody(X,Y,z,.46,clearance)||parkedContact(X,Y,.46))return false;
+   tyreRows79[j+1]=left=z
+  }
  }
  return true
 }
+function tyrePose79(a,dt){
+ // Approximate the support plane through four wheel contact patches.
+ const w=a.halfWidth*.76,l=a.halfLength*(a.tank?.53:.67);
+ const u=w*a.cos,v=w*a.sin,s=l*a.sin,t=l*a.cos;
+ const lf=supportedHeight(px+s-u,py+t+v),rf=supportedHeight(px+s+u,py+t-v);
+ const lb=supportedHeight(px-s-u,py-t+v),rb=supportedHeight(px-s+u,py-t-v);
+ if(!Number.isFinite(lf+rf+lb+rb))return;
+ const k=1-Math.exp(-dt*15);
+ const pitch=clamp(Math.atan2(lf+rf-lb-rb,4*l),-.41,.41);
+ const bank=clamp(Math.atan2(rf+rb-lf-lb,4*w),-.32,.32);
+ a.slope=mix(a.slope||0,pitch,k);a.bank=mix(a.bank||0,bank,k);
+ a.rideHeight=ground+clamp((lf+rf+lb+rb)*.25-ground,-.08,.38)
+}
 function suspension79(a,dt){
  const g=a.root;
- if(!dt||a.alt>.01||a.heli){a.bodyH=ground;a.tilt=a.slope||0}
+ if(!dt||a.alt>.01||a.heli||a.mech){a.bodyH=ground;a.tilt=a.slope||0;a.bank=0}
  else{
   const k=1-Math.exp(-dt*17);
-  a.bodyH=ground+clamp(mix(a.bodyH??ground,ground,k)-ground,-.1,.17);
+  const ride=a.rideHeight??ground;
+  a.bodyH=ride+clamp(mix(a.bodyH??ride,ride,k)-ride,-.11,.17);
   a.tilt=mix(a.tilt??0,a.slope||0,k)
  }
- g.position.y=a.bodyH;g.rotation.x=a.tilt;
+ g.position.y=a.bodyH;g.rotation.x=a.tilt;g.rotation.z=a.bank||0;
  if(dt)contacts79(a)
 }
 
@@ -1322,24 +1344,10 @@ function trafficContact(x,y,h,angle,w,l){
  }
  return false
 }
-// Grass (153) and sidewalks (237) are drivable. Follow the surface
-// across curb seams while retaining trunk, wall and water collisions.
-function curbLimit(x,y){
- const terrain=pixel(x,y);
- return terrain===153||terrain===237||terrain===209?.68:.46
-}
 function clearCar(x,y,h,angle){
  const a=driving,w=a.halfWidth,l=a.halfLength; if(gateVehicle62(x,y,h,angle,w,l))return false;
- if(a.custom77)return groundPass79(x,y,h,angle,w,l);
- if(Math.abs(h-ground)>curbLimit(x,y))return false;
- for(const z of [l-.51,0,-l+.51]){
-  const [cx,cy]=fromSite(x,y,angle,0,z);
-  for(const offset of [-w+.43,w-.43]){
-   const X=cx+offset*Math.cos(angle),Y=cy-offset*Math.sin(angle);
-   if(!clearBody(X,Y,h,.56)||parkedContact(X,Y,.56)||Math.abs(supportedHeight(X,Y)-h)>.82)return false
-  }
- }
- return !trafficContact(x,y,h,angle,w,l)
+ if(!groundPass79(x,y,h,angle,w,l))return false;
+ return !!a.custom77||!trafficContact(x,y,h,angle,w,l)
 }
 function driveFrame(dt,forward,steer,brake){
  const a=driving;
@@ -1357,8 +1365,7 @@ function driveFrame(dt,forward,steer,brake){
   px=x;py=y;ground=h;bodyHeading=yaw=angle;a.stride-=d*3.08
  }
  carLocation(a,px,py,ground,yaw);
- const rise=supportedHeight(px+a.sin,py+a.cos)-supportedHeight(px-a.sin,py-a.cos);
- a.slope=clamp(Math.atan2(rise,2),-.23,.23);
+ tyrePose79(a,dt);
  player.position.set(px,ground,-py);
  if(keys.KeyC)orbit=0;
  else if(!drag&&Math.abs(speed)>1&&!a.tank)orbit=angleDelta(orbit)*Math.exp(-dt*2.35);
@@ -4502,6 +4509,18 @@ function supportedHeight(x,y){
  }
  return h
 }
+// Blender broadleaf instances can be moved or dropped during seating. The
+// old canopy export still lists their previous positions. Other trunk types
+// (willows, fixed woodland and hand-built trees) keep their own colliders.
+function syncTreeContact79(){
+ const old=new Set(navData.canopies.filter(c=>c[8]===0).map(c=>c[0]+','+(-c[2])));
+ const keep=navData.trunks.filter(([x,y])=>!old.has(x+','+y));
+ for(const {parts,p} of linked){
+  if(!/^阔叶树样株/.test(parts[0]?.name))continue;
+  for(let i=0;i<p.length;i+=3)if(p[i+1]>-35)keep.push([p[i],-p[i+2]])
+ }
+ navData.trunks=keep;trunkBins=null
+}
 function trunkObstacle(x,y,r){
  if(!trunkBins){
   trunkBins=new Map();
@@ -4516,7 +4535,7 @@ function trunkObstacle(x,y,r){
  }
  return false
 }
-function clearBody(x,y,h,radius){
+function clearBody(x,y,h,radius,clearance=0){
  const e=entry89(x,y);
  if(e&&!riding&&e.t<=1.2&&radius<=.38)return e.t< -1.19||Math.abs(e.u)<e.d.width-.66;
  const onBridge=deckHeight(x,y)!==undefined;
@@ -4562,7 +4581,8 @@ function clearBody(x,y,h,radius){
  // Tolerate a one-cell seam in the raster, but still block solid walls and water.
  const ix=Math.floor(x*2),iy=Math.floor(y*2),reach=Math.ceil(radius*2);
  let blocked=0;
- for(let i=ix-reach;i<=ix+reach;i++)for(let j=iy-reach;j<=iy+reach;j++){
+ const onBank=riding&&(Number.isFinite(site.soil?.(x,-y,true))||basin74(x,y)&&Number.isFinite(bankTop74(x,y)))&&!water74(x,y);
+ if(riding&&!onBank)for(let i=ix-reach;i<=ix+reach;i++)for(let j=iy-reach;j<=iy+reach;j++){
   const dx=Math.max(0,Math.abs(x-i*.5-.25)-.25),dy=Math.max(0,Math.abs(y-j*.5-.25)-.25);
   if(riding&&!onStreet&&!onBridge&&!onThreshold&&!onPaving&&dx*dx+dy*dy<radius*radius&&!pixel(i*.5+.25,j*.5+.25)&&++blocked>=3)return false
  }
@@ -4574,6 +4594,7 @@ function clearBody(x,y,h,radius){
  }
  if(tile)for(const [X,Y,u,v,len,lo,hi] of tile.walls){
   if(lo>=h+air+1.48||hi<h+air+(riding?.24:.36))continue;
+  if(clearance&&lo<=h+.06&&hi<=h+clearance&&hi-lo<=clearance+.15)continue;
   const dx=x-X,dy=y-Y,k=clamp((dx*u+dy*v)/len,0,1);
   if((dx-k*u)**2+(dy-k*v)**2<radius*radius)return false
  }
@@ -4586,11 +4607,13 @@ function canMoveTo(x,y){if(kit76.roof)return !collision76(new V(px,ground+air,-p
  const h=supportedHeight(x,y);
  if(parkedContact(x,y,riding?.42:.293))return false;
  const rise=h-ground;
- const allowance=riding?Math.max(.56,curbLimit(x,y)):air+.58;
- if((riding?Math.abs(rise)>allowance:rise>allowance&&!portal76(x,y)&&!tread76(x,y,h))||!clearBody(x,y,h,riding?.46:.31))return false;
+ const allowance=riding?(pedalling?.72:.79):air+.58;
+ if(riding&&water74(x,y))return false;
+ if((riding?Math.abs(rise)>allowance:rise>allowance&&!portal76(x,y)&&!tread76(x,y,h))||!clearBody(x,y,h,riding?.41:.31,riding?.39:0))return false;
  if(riding){
   const d=.53*Math.sign(speed);
-  if(!clearBody(x+d*Math.sin(yaw),y+d*Math.cos(yaw),h,.215))return false
+  const X=x+d*Math.sin(yaw),Y=y+d*Math.cos(yaw),z=supportedHeight(X,Y);
+  if(!Number.isFinite(z)||water74(X,Y)||Math.abs(z-h)>allowance+.21||!clearBody(X,Y,z,.215,.39))return false
  }
  if(riding&&!pedalling)return !trafficContact(x,y,h,yaw,.29,.68);
  return !vehicleContact(x,y,h)&&!studentContact(x,y,h)
@@ -5605,21 +5628,27 @@ function basin74(x,y){
   if(!b.loops.some((r,i)=>i&&inside74(r,x,y)))return b
  }
 }
+// The navigation polygons identify a lake, not its visible shoreline.
+// Require a real water face above the graded grass, rock or paved surface.
+function bankTop74(x,y){
+ return Math.max(site.soil?.(x,-y,false)??-Infinity,pathTop102?.(x,y)??-Infinity)
+}
 function water74(x,y){
  const b=basin74(x,y);
- if(!b||pixel(x,y)===255||shoreSupport(x,y)!==undefined)return;
- return b
+ if(!b||deckHeight(x,y)!==undefined||pavilionFloor(x,y)!==undefined||
+    (x+102)**2+(y-196)**2<=36||(x+20)**2+(y-241)**2<=49)return;
+ const level=surface74(b,x,y,NaN);
+ if(Number.isFinite(level)&&level>bankTop74(x,y)+.00001)return b
 }
-function surface74(b,x,y){
- // Interpolate from the final lake mesh, including the lowered Xiangsi Lake.
+function surface74(b,x,y,fallback=b.level){
  for(const f of b.faces){
   const u=x-f[0],v=y-f[1],a=(u*f[5]-v*f[4])*f[6],c=(v*f[2]-u*f[3])*f[6];
-  if(a>=-.0001&&c>=-.0001&&a+c<=1.0001)return f[7]+a*f[8]+c*f[9]
+  if(a>=-1e-7&&c>=-1e-7&&a+c<=1.0000001)return f[7]+a*f[8]+c*f[9]
  }
- return b.level
+ return fallback
 }
 function shoreLand74(x,y){
- if(!legal(x,y,.42)||basin74(x,y)||deckHeight(x,y)!==undefined||[209,250,255].includes(pixel(x,y)))return;
+ if(!legal(x,y,.42)||water74(x,y)||deckHeight(x,y)!==undefined||[209,250,255].includes(pixel(x,y)))return;
  const h=supportedHeight(x,y);
  if(Number.isFinite(h)&&clearBody(x,y,h,.38))return h
 }
@@ -5684,20 +5713,20 @@ function shoreSetup74(){
 }
 function foot74(){return !elevated76()&&playing&&!hall&&!linkFloor&&!driving&&!riding&&!aboard&&!race&&!resting&&!fallen}
 function nearEdge74(x,y){
- return basin74(x+.57,y)||basin74(x-.57,y)||basin74(x,y+.57)||basin74(x,y-.57)
+ return water74(x+.57,y)||water74(x-.57,y)||water74(x,y+.57)||water74(x,y-.57)
 }
 function cross74(x,y){
  if(!foot74())return;
  const b=water74(x,y);
  if(b){
-  if(!shore74.wet&&(pixel(px,py)===255||deckHeight(px,py)!==undefined))return false;
+  if(!shore74.wet&&deckHeight(px,py)!==undefined)return false;
   return !trunkObstacle(x,y,.24)
  }
  if(!shore74.wet&&!nearEdge74(x,y))return;
- if(deckHeight(x,y)!==undefined||pixel(x,y)===255)return shore74.wet?false:undefined;
+ if(deckHeight(x,y)!==undefined)return shore74.wet?false:undefined;
  if(trunkObstacle(x,y,.29))return false;
  // The navigation mask rounds the shoreline to half-metre cells.
- if(!pixel(x,y))return !!nearEdge74(x,y)&&!basin74(x,y);
+ if(!pixel(x,y)&&!Number.isFinite(bankTop74(x,y)))return false;
  return clearBody(x,y,supportedHeight(x,y),.08)
 }
 function leaveWater74(){
@@ -5718,8 +5747,11 @@ function shoreStep74(dt){
  }
  if(b){
   S.blend=Math.min(1,S.blend+dt*3.4);
-  ground=surface74(b,px,py)-.83*S.blend
- }else if(foot74()&&legal(px,py,.47)&&!basin74(px,py)&&deckHeight(px,py)===undefined&&clearBody(px,py,ground,.32)){
+  const level=surface74(b,px,py),depth=level-bankTop74(px,py);
+  // Lake beds are shallow render meshes. Ease the swim pose out at the edge.
+  S.blend=Math.min(S.blend,T.MathUtils.smoothstep(depth,.001,.078));
+  ground=level-.83*S.blend
+ }else if(foot74()&&legal(px,py,.47)&&!water74(px,py)&&deckHeight(px,py)===undefined&&clearBody(px,py,ground,.32)){
   S.exit=[px,py]
  }
  if(S.cast&&(!foot74()||Math.hypot(px-S.cast.x,py-S.cast.y)>.42||air>0))finishFish74('已收竿');
@@ -5895,7 +5927,7 @@ function target74(){
    let ok=true;
    for(let d=.6;d<r;d+=.5){
     const x=px+d*Math.sin(a),y=py+d*Math.cos(a);
-    if(trunkObstacle(x,y,.08)||!pixel(x,y)&&!basin74(x,y)||deckHeight(x,y)!==undefined&&d>2.5){ok=false;break}
+    if(trunkObstacle(x,y,.08)||!pixel(x,y)&&!water74(x,y)&&!Number.isFinite(bankTop74(x,y))||deckHeight(x,y)!==undefined&&d>2.5){ok=false;break}
    }
    if(ok)return {a,X,Y,h,b}
   }
@@ -6680,7 +6712,7 @@ function transitStep(dt){
   if(a.impulse79){animateHit79(a,dt);continue}
   if(a.manual){
    a.root.visible=playing&&!race&&!(a===driving&&first)&&flatDistance(a,cam.position.x,-cam.position.z)<188;
-   a.root.position.set(a.x,a.h,-a.y);a.root.rotation.set(a.slope||0,-a.angle,0,'YXZ');
+   a.root.position.set(a.x,a.rideHeight??a.h,-a.y);a.root.rotation.set(a.slope||0,-a.angle,a.bank||0,'YXZ');
    if(a!==driving&&a!==aboard&&flatDistance(a)<10)nearbyCars.push(a);
    continue
   }
@@ -7867,8 +7899,12 @@ function baseHeight(x,y){
  let z=a>b?t[j][i]*(1-a)+t[j][i+1]*(a-b)+t[j+1][i+1]*b:t[j][i]*(1-b)+t[j+1][i]*(b-a)+t[j+1][i+1]*a;
  let k=pixel(x,y);return Math.max(z||0,k===255?.765:k===250?.389:k===234?pavementTop(x,y,.515):k===233?pavementTop(x,y,.475):k===236||k===235?pathLevel():k===237?.455:k===198?.462:k===209?.333:.16);
 }
+function dryLand74(x,y){
+ if(!basin74(x,y))return !!pixel(x,y);
+ return !water74(x,y)&&(deckHeight(x,y)!==undefined||Number.isFinite(bankTop74(x,y)))
+}
 function legal(x,y,margin=.34){
- return pixel(x,y)&&pixel(x-margin,y)&&pixel(x+margin,y)&&pixel(x,y+margin)&&pixel(x,y-margin)&&!trunkObstacle(x,y,margin)
+ return dryLand74(x,y)&&dryLand74(x-margin,y)&&dryLand74(x+margin,y)&&dryLand74(x,y+margin)&&dryLand74(x,y-margin)&&!trunkObstacle(x,y,margin)
 }
 function landing(x,y){
  // Seek a flat landing with clearance for the rider on all sides.
@@ -8042,7 +8078,7 @@ function portal76(x,y){
 }
 function openGround76(x,y,h){
  if(pixel(x,y)||tread76(x,y,h))return true;
- if(Math.abs(x)>1214||Math.abs(y)>1214||basin74(x,y))return false;
+ if(Math.abs(x)>1214||Math.abs(y)>1214||water74(x,y))return false;
  const soil=site.soil?.(x,-y,false);
  return Number.isFinite(soil)||Math.abs(x)<1050&&Math.abs(y)<1060&&
   (pixel(x+.82,y)||pixel(x-.82,y)||pixel(x,y+.82)||pixel(x,y-.82))
@@ -9262,9 +9298,10 @@ function pad77(a,x,y,angle,h,checkTraffic=true){
  const w=a.model77.sx*.976,l=a.model77.sz*2.23;
  for(const u of [-w,-w*.5,0,w*.5,w])for(const v of [-l,-l*.5,0,l*.5,l]){
   const [X,Y]=fromSite(x,y,angle,u,v);
-  if(top76(X,Y)>h+.75||!clearBody(X,Y,h,.58))return false;
+  const z=supportedHeight(X,Y);
+  if(!Number.isFinite(z)||top76(X,Y)>z+.75||!clearBody(X,Y,z,.47,a.heli?0:.42))return false;
   if(a.heli&&(Math.abs(u)>1.4||Math.abs(v)>2.8))continue;
-  if(!pixel(X,Y)||water74(X,Y)||parkedContact(X,Y,.47)||Math.abs(supportedHeight(X,Y)-h)>.46)return false;
+  if(!dryLand74(X,Y)||parkedContact(X,Y,.47)||Math.abs(z-h)>(a.heli?.46:.57+.24*Math.hypot(u,v)))return false;
  }
  if(a.heli){
   for(const u of [-1.19,1.19])for(const v of [-1.57,0,2.19]){
@@ -9687,7 +9724,7 @@ function mech77(dt,f,s){
  for(let i=0;i<steps;i++){
   const x=px+Math.sin(yaw)*speed*dt/steps,y=py+Math.cos(yaw)*speed*dt/steps;
   const h=supportedHeight(x,y);
-  if(collision76(new V(px,ground,-py),x-px,py-y,.44*garageScale78)||ground<h+.42&&(!clearBody(x,y,h,a.halfWidth)||water74(x,y)||water74(x,y))){speed=0;break}
+  if(collision76(new V(px,ground,-py),x-px,py-y,.44*garageScale78)||ground<h+.42&&(!clearBody(x,y,h,a.halfWidth)||water74(x,y))){speed=0;break}
   px=x;py=y
  }
  const [h,roof]=floor76(px,py,ground+.46);
@@ -11761,6 +11798,7 @@ async function e25EnableVisuals(){
 
  finishStreets33();
  e25RepairCanteenFront(await frontages99);
+ syncTreeContact79();
  study.plantAfterGrade();
  study.plantAfterGrade=null;
  applySnow();
@@ -11770,13 +11808,25 @@ async function e25EnableVisuals(){
  e25InstallSportsVolumes(); installGround33();
  const support99=supportedHeight;
  supportedHeight=function(x,y){
-  const value=support99(x,y),cuts=collisionTiles.get(collisionKey(x,y))?.cleared99;
+  // The terrain mesh also extends underneath the lake. A zero raster cell
+  // may stand on dry, visible grass. Preserve actual bridges and islands.
+  if(basin74(x,y)&&deckHeight(x,y)===undefined&&pavilionFloor(x,y)===undefined&&
+     (x+102)**2+(y-196)**2>36&&(x+20)**2+(y-241)**2>49){
+   const bank=bankTop74(x,y);
+   if(Number.isFinite(bank))return bank
+  }
+  // A road-grade adjustment can leave the old collision floor below the
+  // visible grass triangles. Keep higher paving, doorsteps and bridge decks.
+  const turf=site.soil(x,-y,true);
+  const base=support99(x,y);
+  const value=turf>base&&deckHeight(x,y)===undefined&&thresholdHeight(x,y)===undefined?turf:base;
+  const cuts=collisionTiles.get(collisionKey(x,y))?.cleared99;
   if(!cuts)return value;
   const level=laneHeight48(x,y);
   if(!Number.isFinite(level)||Math.abs(value-level)>.38)return value;
   for(const [X,Y,u,v,s,t,inv] of cuts){
    const a=((x-X)*t-(y-Y)*s)*inv,b=(u*(y-Y)-v*(x-X))*inv;
-   if(a>=0&&b>=0&&a+b<=1)return level
+   if(a>=0&&b>=0&&a+b<=1)return turf>level&&value===turf?turf:level
   }
   return value
  };
@@ -13588,9 +13638,9 @@ function installGround33(){
   if(deckHeight(x,y)!==undefined)return h;
   return Math.max(h,floor)
  };
- clearBody=function(x,y,h,radius){
+ clearBody=function(x,y,h,radius,clearance=0){
   if(gateSolid62(x,y,h,radius)||parkBlock43(x,y,radius)||drainBlocked33(x,y,radius)||shopBlocked33(x,y,h,radius))return false;
-  return oldClear(x,y,h,radius)
+  return oldClear(x,y,h,radius,clearance)
  };
  window.floorAudit33=()=>info
 }
