@@ -1,3 +1,5 @@
+import {assetBytes} from './assets.js?v=05dc14ee59be';
+import {tileIndex,compactGrass} from './gpu.js?v=3fb38d4faa56';
 import {createCamera} from './camera.js?v=884d473f59b2';
 import {poseHand} from './selfie.js?v=76763d0b816e';
 
@@ -5,11 +7,17 @@ import {milkFrog} from './milkfrog.js?v=2cb00081d06c';
 import * as T from './vendor/three.js';
 import {OrbitControls} from './vendor/OrbitControls.js';
 async function getFile(url,kind='json'){
- const r=await fetch(url);
- if(!r.ok)throw Error(url+' '+r.status);
- return r[kind]();
+ const bytes=await assetBytes(url);
+ return kind==='arrayBuffer'?bytes:JSON.parse(new TextDecoder().decode(bytes))
 }
-const meadow99=new T.TextureLoader().loadAsync('./web/textures/meadow99.webp').catch(err=>{
+async function loadTexture(path){
+ const bytes=await assetBytes(path);
+ const type=path.endsWith('.webp')?'image/webp':'image/jpeg';
+ const url=URL.createObjectURL(new Blob([bytes],{type}));
+ try{return await new T.TextureLoader().loadAsync(url)}
+ finally{URL.revokeObjectURL(url)}
+}
+const meadow99=loadTexture('./web/textures/meadow99.webp').catch(err=>{
  console.warn('Lawn detail unavailable',err);return null
 });
 const frontages99=getFile('./web/data/frontages99.json').catch(e=>{console.warn(e);return []});
@@ -19,9 +27,7 @@ let partIndex=0;
 async function getPart(name,length){
  for(let i=0;i<3;i++){
   try{
-   const r=await fetch('./web/data/'+name,{cache:i?'reload':'default'});
-   if(!r.ok)throw Error('HTTP '+r.status);
-   const bytes=new Uint8Array(await r.arrayBuffer());
+   const bytes=new Uint8Array(await assetBytes('./web/data/'+name,{reload:i>0}));
    if(bytes.length!==length)throw Error('模型文件不完整');
    return bytes;
   }catch(e){
@@ -99,9 +105,7 @@ async function loadZone87(zone){
  const timer=setTimeout(()=>ctrl.abort(),18000);
  let group;
  try{
-  const res=await fetch('./web/data/'+zone.file,{signal:ctrl.signal});
-  if(!res.ok)throw Error('HTTP '+res.status);
-  const bytes=await res.arrayBuffer();
+  const bytes=await assetBytes('./web/data/'+zone.file,{signal:ctrl.signal,reload:!!zone.attempt});
   if(bytes.byteLength!==zone.bytes)throw Error('incomplete detail');
   const raw=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   if(!zone.wanted)return;
@@ -1771,21 +1775,8 @@ function prepareWalkTiles72(){
   ...([...plants.children,...world.children]).filter(o=>o.isMesh&&!o.isInstancedMesh&&/场景细节[.](041|042|177|178|303|571)|街道 · 白色弯臂|行道树 · 湖岸|紫荆 · 花梗|环湖步道|车道标线|人行道与路缘石|亲水步道|校区围墙|排水沟|道路标线/.test(o.name))];
  for(const mesh of new Set(tiles)){
   if(!mesh?.geometry?.index)continue;
-  const g=mesh.geometry,ix=g.index.array,p=g.attributes.position.array,cells=new Map();
-  for(let i=0;i<ix.length;i+=3){
-   const j=ix[i]*3,key=Math.floor(p[j]/112)*128+Math.floor(p[j+2]/112);
-   if(!cells.has(key))cells.set(key,[]);
-   cells.get(key).push(ix[i],ix[i+1],ix[i+2])
-  }
-  const parts=[];
-  for(const ids of cells.values()){
-   const geo=new T.BufferGeometry(),box=new T.Box3(),v=new V();
-   geo.attributes={...g.attributes};geo.setIndex(new T.BufferAttribute(new Uint32Array(ids),1));
-   for(const j of ids)box.expandByPoint(v.fromArray(p,j*3));
-   geo.boundingBox=box;geo.boundingSphere=box.getBoundingSphere(new T.Sphere());
-   const chunk=new T.Mesh(geo,mesh.material);chunk.castShadow=mesh.castShadow;chunk.receiveShadow=mesh.receiveShadow;
-   chunk.visible=false;chunk.matrixAutoUpdate=false;mesh.add(chunk);parts.push(chunk)
-  }
+  const parts=tileIndex(mesh);
+  if(!parts.length)continue;
   const limit=mesh.name.includes("花梗")?62:mesh===objects['山体与校园绿地']?590:mesh===objects['行道树 · 湖岸 · 山林']?256:/道路与人行道|车道标线|人行道与路缘石/.test(mesh.name)?305:185;
   walkChunks.push([mesh,parts,mesh.name==='沿街楼宇 · 窗台与窗格'?550:limit])
  }
@@ -1875,7 +1866,8 @@ function updateWalkDetail(){
   detailEye.copy(cam.position);return
  }
  detailEye.copy(cam.position);
- for(const [o,d] of walkDecor)o.visible=o.boundingSphere.distanceToPoint(cam.position)<d;
+ const worldScale=e25QualityProfile().world;
+ for(const [o,d] of walkDecor)o.visible=o.boundingSphere.distanceToPoint(cam.position)<d*worldScale;
  for(const [,parts,limit] of walkChunks)for(const o of parts)o.visible=o.geometry.boundingBox.distanceToPoint(cam.position)<limit;
  for(const [,parts] of walkGroups)for(const o of parts)o.visible=o.boundingSphere.distanceToPoint(cam.position)<186;
  for(const o of walkLeaves)o.visible=o.geometry.boundingSphere.distanceToPoint(cam.position)<149;
@@ -3409,9 +3401,20 @@ function setupLawns(meadow){
  }
 
  const zoneTex=new T.CanvasTexture(zones);
- const groundZones=g.getImageData(0,0,2176,2176).data,soil87=faceStore87();
+ // Keep only the channels used for CPU placement. The shader owns the RGB canvas.
+ function readChannels(ctx,first,count){
+  const pixels=ctx.getImageData(0,0,2176,2176).data;
+  const channels=new Uint8Array(2176*2176*count);
+  for(let src=first,dst=0;src<pixels.length;src+=4){
+   for(let i=0;i<count;i++)channels[dst++]=pixels[src+i]
+  }
+  return channels
+ }
+ const groundZones=readChannels(g,0,2);
+ const soilMeshes=[];
  const bins=new Map(),tileKey=(x,z)=>Math.floor(x/8)*4096+Math.floor(z/8);
- for(const name of ['山体与校园绿地','校内景观','图书馆 · 双侧连续草坡','思进湖 · 深灰跑道与草岸','思进湖 · 西南浅滩小岛','场景细节.178']){
+ const grounds=['山体与校园绿地','校内景观','图书馆 · 双侧连续草坡','思进湖 · 深灰跑道与草岸','思进湖 · 西南浅滩小岛','场景细节.178'];
+ for(const name of grounds){
   const o=objects[name],orig=o.material,fresh=orig.clone(),pos=o.geometry.attributes.position,p=pos.array,c=o.geometry.attributes.color.array,ix=o.geometry.index?.array;
   const kind=new Uint8Array(p.length/3),total=ix?ix.length:pos.count;
   for(let k=0;k<total;k+=3){
@@ -3419,13 +3422,6 @@ function setupLawns(meadow){
    const green=(c[ca+1]+c[cb+1]+c[cc+1])>(c[ca]+c[cb]+c[cc])*1.07&&(c[ca+1]+c[cb+1]+c[cc+1])>(c[ca+2]+c[cb+2]+c[cc+2])*1.25&&(c[ca+1]+c[cb+1]+c[cc+1])>72;
    const type=green?(name==='山体与校园绿地'?1:c[ca]>122?3:2):0;
    if(type)kind[ia]=kind[ib]=kind[ic]=type;
-   const ai=ia*3,bi=ib*3,ci=ic*3,x=p[ai],y=p[ai+1],z=p[ai+2],u=p[bi],Y=p[bi+1],v=p[bi+2],s=p[ci],Z=p[ci+1],t=p[ci+2];
-   const det=(u-x)*(t-z)-(v-z)*(s-x);if(Math.abs(det)<1e-7)continue;
-   const tri=soil87.insert(x,y,z,u,Y,v,s,Z,t)*2+(type?1:0);
-   for(let a=Math.floor(Math.min(x,u,s)/8);a<=Math.floor(Math.max(x,u,s)/8);a++)
-    for(let b=Math.floor(Math.min(z,v,t)/8);b<=Math.floor(Math.max(z,v,t)/8);b++){
-     const key=a*4096+b;if(!bins.has(key))bins.set(key,[]);bins.get(key).push(tri)
-    }
   }
   o.geometry.setAttribute('lawnKind',new T.BufferAttribute(kind,1));
   fresh.customProgramCacheKey=()=>'huajiang-meadow-99';
@@ -3473,25 +3469,63 @@ function setupLawns(meadow){
   // Turf is a surface material in both lighting modes.
   o.material=fresh
  }
+ // Grading can split faces and replace position buffers. Read the live mesh
+ // again before placing plants, including the yards around classrooms 4–6.
+ function indexGround(){
+  soilMeshes.length=0;
+  bins.clear();
+  for(const name of grounds){
+   const geo=objects[name].geometry,position=geo.attributes.position;
+   const kind=geo.attributes.lawnKind.array,index=geo.index?.array;
+   const layer=soilMeshes.length;
+   soilMeshes.push({positions:position.array,index});
+   for(let i=0,n=index?.length??position.count;i<n;i+=3){
+    const a=index?index[i]:i,b=index?index[i+1]:i+1,c=index?index[i+2]:i+2;
+    const x=position.getX(a),z=position.getZ(a),u=position.getX(b),v=position.getZ(b);
+    const s=position.getX(c),t=position.getZ(c);
+    if(Math.abs((u-x)*(t-z)-(v-z)*(s-x))<1e-7)continue;
+    // Store the index offset, layer and grass flag instead of copying nine floats per face.
+    const face=((i*grounds.length+layer)*2)+(kind[a]&&kind[b]&&kind[c]?1:0);
+    for(let col=Math.floor(Math.min(x,u,s)/8);col<=Math.floor(Math.max(x,u,s)/8);col++){
+     for(let row=Math.floor(Math.min(z,v,t)/8);row<=Math.floor(Math.max(z,v,t)/8);row++){
+      const key=col*4096+row;
+      if(!bins.has(key))bins.set(key,[]);
+      bins.get(key).push(face)
+     }
+    }
+   }
+  }
+ }
+ indexGround();
  site.soil=soil;
- function soil(x,z,walk=false){
+ function soil(x,z,walk=false,slope){
   const bin=bins.get(tileKey(x,z));if(!bin)return;
   let h=-Infinity,type=-1;
   for(const t of bin){
-   const id=t>>>1,k=t&1,p=soil87.pages[id>>>14],i=(id&16383)*9;
-   const ax=p[i],ay=p[i+1],az=p[i+2],bx=p[i+3],by=p[i+4],bz=p[i+5],cx=p[i+6],cy=p[i+7],cz=p[i+8];
+   const id=t>>>1,k=t&1,mesh=soilMeshes[id%grounds.length];
+   const p=mesh.positions,index=mesh.index,i=Math.floor(id/grounds.length);
+   const ia=(index?index[i]:i)*3,ib=(index?index[i+1]:i+1)*3,ic=(index?index[i+2]:i+2)*3;
+   const ax=p[ia],ay=p[ia+1],az=p[ia+2],bx=p[ib],by=p[ib+1],bz=p[ib+2],cx=p[ic],cy=p[ic+1],cz=p[ic+2];
    const det=(bx-ax)*(cz-az)-(bz-az)*(cx-ax);
    const u=x-ax,v=z-az;
    const a=(u*(cz-az)-v*(cx-ax))/det;
-   if(a<0||a>1)continue;
+   if(a< -1e-7||a>1.0000001)continue;
    const b=(v*(bx-ax)-u*(bz-az))/det;
-   if(b<0||a+b>1)continue;
+   if(b< -1e-7||a+b>1.0000001)continue;
    const top=(1-a-b)*ay+a*by+b*cy;
-   if(walk&&!k)continue;
-   if(top>=h){h=top;type=k}
+   if(top>h||top===h&&k){
+    h=top;type=k;
+    if(slope){
+     slope[0]=((by-ay)*(cz-az)-(cy-ay)*(bz-az))/det;
+     slope[1]=((cy-ay)*(bx-ax)-(by-ay)*(cx-ax))/det
+    }
+   }
   }
-  return h>-Infinity?h:undefined
+  return h>-Infinity&&(!walk||type)?h:undefined
  }
+ return function plantAfterGrade(){
+ indexGround();
+ const slope=[0,0];
  // Use a separate offscreen buffer for verges. Keep sidewalks, aprons and water margins clear.
  const mask=document.createElement('canvas');mask.width=mask.height=2176;
  const m=mask.getContext('2d');m.setTransform(1,0,0,-1,1088,1088);m.lineJoin='round';
@@ -3507,7 +3541,7 @@ function setupLawns(meadow){
  }
  for(const [,x,y] of site.seats){m.beginPath();m.arc(x,y,1.24,0,6.29);m.fill()}
  m.save();m.translate(-122.92,851.25);m.rotate(-incline);m.fillRect(-4,-8,8,16);m.restore();
- const maskData=m.getImageData(0,0,2176,2176).data;
+ const maskData=readChannels(m,3,1);
  // Low shrubs share a leaf atlas with the trees. Partition into patches so
  // the renderer can cull distant foliage without rebuilding it on each frame.
  const beds=new Map(),shape=new T.DodecahedronGeometry(1,0);
@@ -3515,8 +3549,8 @@ function setupLawns(meadow){
  const palettes=[[0x587c33,0x496f32,0x73933a],[0x407344,0x46672f,0x58873b],[0x879a37,0x748d3c,0x809b46]];
  function clearTurf(x,y){
   if(Math.abs(x)>1085||Math.abs(y)>1085||pixel(x,y)!==153)return false;
-  const k=(Math.floor(1088-y)*2176+Math.floor(x+1088))*4;
-  return !maskData[k+3]
+  const k=Math.floor(1088-y)*2176+Math.floor(x+1088);
+  return !maskData[k]
  }
  for(const [x,y] of navData.trunks){
   if(rand()>.36||(x>73&&x<198&&y>548&&y<601)||(x>342&&x<467&&y> -424&&y< -273))continue;
@@ -3565,7 +3599,9 @@ function setupLawns(meadow){
   site.shrubs+=mesh.count;finishBankBatch(mesh,true);
   const leaves=new T.BufferGeometry();
   for(const [name,values,n] of [['position',points,3],['tint',tint,4],['roll',roll,1]])leaves.setAttribute(name,new T.Float32BufferAttribute(values,n));
-  const patch=new T.Points(leaves,leafMaterial);patch.renderOrder=2;foliage.add(patch)
+  const patch=new T.Points(leaves,leafMaterial);patch.renderOrder=2;foliage.add(patch);
+  leaves.computeBoundingSphere();
+  walkLeaves.push(patch);walkTrim.push(patch)
  }
  const positions=[],colors=[];
  for(let i=0;i<20;i++){
@@ -3595,16 +3631,18 @@ function setupLawns(meadow){
  const chunks=new Map();
  let prevX,prevZ;
  study.turf=grass;
+ walkTrim.push(grass);
  study.growGrass=()=>{
   const {x,y,z}=cam.position;
   const activeTurf=!hall&&!indoor&&y<22&&plants.visible&&(playing||controls.getDistance()<32);
   if(grass.visible!==activeTurf)lastEye.set(1e9,1e9,1e9);
   grass.visible=activeTurf;
-  if(!grass.visible||Math.hypot(prevX-x,prevZ-z)<1.85)return;
+  if(!grass.visible)return;
   if(!navMap)makeMap();
-  grass.count=0;prevX=x;prevZ=z;
   const spacing=.35,cell=12;
   const ix=Math.floor(x/(spacing*cell)),iz=Math.floor(z/(spacing*cell));
+  if(prevX===ix&&prevZ===iz)return;
+  grass.count=0;prevX=ix;prevZ=iz;
   const active=new Set();
   for(let cz=iz-5;cz<=iz+5;cz++)for(let cx=ix-5;cx<=ix+5;cx++){
    if((cz-iz)**2+(cx-ix)**2>31)continue;
@@ -3621,20 +3659,27 @@ function setupLawns(meadow){
    seed=(Math.imul(i,73856093)^Math.imul(j,19349663))>>>0;
    const X=(i+rand())*spacing,Z=(j+rand())*spacing;
    if(Math.abs(X)>1086||Math.abs(Z)>1086)continue;
-   const k=(Math.floor(Z+1088)*2176+Math.floor(X+1088))*4;
-   if(maskData[k+3]||pixel(X,-Z)!==153||pixel(X+.32,-Z)!==153||pixel(X-.32,-Z)!==153||pixel(X,-Z+.32)!==153||pixel(X,-Z-.32)!==153)continue;
-   const h=soil(X,Z,true);if(h===undefined)continue;
-   const lush=groundZones[k]/255,trim=groundZones[k+1]/255;
+   const k=Math.floor(Z+1088)*2176+Math.floor(X+1088);
+   if(maskData[k]||pixel(X,-Z)!==153||pixel(X+.32,-Z)!==153||pixel(X-.32,-Z)!==153||pixel(X,-Z+.32)!==153||pixel(X,-Z-.32)!==153)continue;
+   const h=soil(X,Z,true,slope);
+   if(h===undefined||slope[0]**2+slope[1]**2>.64)continue;
+   if(drainTiles33.get(drainTile33(X,-Z))?.some(q=>q.lines.every(f=>f(X,-Z)>=-.24)))continue;
+   const lush=groundZones[2*k]/255,trim=groundZones[2*k+1]/255;
    const size=(.64+.62*rand())*(.93+lush*.56-trim*.22);
    proxyPart.position.set(X,h-.008,Z);proxyPart.rotation.set(0,rand()*6.28,0);
    proxyPart.scale.set(1.16,size,1.16);
-   put(grass,[0x83ad47,0x92b34b,0x76a449,0xa9bc4c,0x659642][Math.floor(rand()*5)])
+   put(grass,[0x83ad47,0x92b34b,0x76a449,0xa9bc4c,0x659642][Math.floor(rand()*5)]);
+   // Shear each tuft's footprint along the slope while keeping blades upright.
+   const m=grass.instanceMatrix.array,at=(grass.count-1)*16;
+   m[at+1]=slope[0]*m[at]+slope[1]*m[at+2];
+   m[at+9]=slope[0]*m[at+8]+slope[1]*m[at+10];
    }
    chunks.set(key,{count:grass.count-begin,matrix:grass.instanceMatrix.array.slice(begin*16,grass.count*16),
     color:grass.instanceColor?.array.slice(begin*3,grass.count*3)})
   }
   for(const k of chunks.keys())if(!active.has(k))chunks.delete(k);
   upload(grass)
+ }
  }
 }
 
@@ -3953,7 +3998,7 @@ async function initStudy(){
  trimPath31();setupLake();traffic();campusSurfaces();
  life.wood=batch(new T.CylinderGeometry(.54,1,1,6),16500);
  life.wood.castShadow=false;
- setupBanks();setupLawns(await meadow99);finishCampus();
+ setupBanks();study.plantAfterGrade=setupLawns(await meadow99);finishCampus();
  await loadingPhase('正在连接道路与人行道…');
  await loadingPhase('正在检查通行区域…');initContact();prepareWalkDetail();
  $('compare').onclick=()=>{
@@ -4016,9 +4061,8 @@ function renderStudy(local){
 // Samples use the source map's metre scale. Separate colour, GL normal and ARM channels.
 let finishMaps;
 async function loadFinishes(){
- const loader=new T.TextureLoader();
  finishMaps=await Promise.all(["./web/textures/plastered_wall_02_diff.jpg", "./web/textures/plastered_wall_02_nor_gl.jpg", "./web/textures/plastered_wall_02_arm.jpg", "./web/textures/concrete_wall_007_diff.jpg", "./web/textures/concrete_wall_007_nor_gl.jpg", "./web/textures/concrete_wall_007_arm.jpg", "./web/textures/clay_roof_tiles_02_diff.jpg", "./web/textures/clay_roof_tiles_02_nor_gl.jpg", "./web/textures/clay_roof_tiles_02_arm.jpg"].map(async (s,i)=>{
-  const t=await loader.loadAsync(s+'?v=87');
+  const t=await loadTexture(s);
   t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=4;
   if(i%3===0)t.colorSpace=T.SRGBColorSpace;
   return t
@@ -7069,7 +7113,12 @@ function renderDay(){
    for(let j=0;j<p.length;j+=3)if(Math.abs(p[j]-x)<radius+14&&Math.abs(p[j+2]-z)<radius+14){
     const k=j/3*16;caster.instanceMatrix.array.set(matrices.subarray(k,k+16),caster.count++*16)
    }
-   caster.visible=caster.count>0;caster.instanceMatrix.needsUpdate=true
+   caster.visible=caster.count>0;
+   if(caster.visible){
+    caster.instanceMatrix.clearUpdateRanges();
+    caster.instanceMatrix.addUpdateRange(0,caster.count*16);
+    caster.instanceMatrix.needsUpdate=true
+   }
   }
  }
  try{renderStudy(closeLib)}finally{for(const {caster} of casterRows)caster.visible=false}
@@ -9305,11 +9354,13 @@ function makeRange88(){
 // geometry so unloading a region also releases its acceleration data.
 const blocks88=new WeakMap();
 function largeHit88(f,g,matrix){
- const p=g.attributes.position,idx=g.index.array,limit=idx.length,size=192;
+ const p=g.attributes.position,idx=g.index.array,size=192;
+ // Walk tiles share a campus-wide index buffer. Bound just this tile's run.
+ const start=g.drawRange.start,limit=Math.min(idx.length,start+g.drawRange.count);
  let blocks=blocks88.get(g);
  if(!blocks){
   blocks=[];
-  for(let s=0;s<limit;s+=size){
+  for(let s=start;s<limit;s+=size){
    const box=new T.Box3();
    for(let k=s;k<Math.min(limit,s+size);k++)box.expandByPoint(f.a.fromBufferAttribute(p,idx[k]));
    blocks.push(box)
@@ -9321,8 +9372,8 @@ function largeHit88(f,g,matrix){
  let best;
  for(let i=0;i<blocks.length;i++){
   if(!box.intersectsBox(blocks[i])||!ray.intersectsBox(blocks[i]))continue;
-  const end=Math.min(limit,(i+1)*size,g.drawRange.start+g.drawRange.count);
-  for(let k=Math.max(i*size,g.drawRange.start);k+2<end;k+=3){
+  const end=Math.min(limit,start+(i+1)*size);
+  for(let k=start+i*size;k+2<end;k+=3){
    const a=f.a.fromBufferAttribute(p,idx[k]),b=f.b.fromBufferAttribute(p,idx[k+1]),c=f.c.fromBufferAttribute(p,idx[k+2]);
    if(!ray.intersectTriangle(a,b,c,false,f.point))continue;
    f.point.applyMatrix4(matrix);
@@ -9894,7 +9945,7 @@ async function start(){
  window.navigateTo=go;window.renderCheck=()=>({rootReport,models:world.children.length,playing,draws:r.info.render.calls,triangles:r.info.render.triangles,active});
  await finishes;await loadingPhase('正在准备校园光影…');await initStudy();
  build89();
- await loadingPhase('正在准备建筑材质…');finishPBR();applySnow();go('十一教俯视',true);$('detail').hidden=true;
+ await loadingPhase('正在准备建筑材质…');finishPBR();go('十一教俯视',true);$('detail').hidden=true;
  await loadingPhase('正在准备航拍和漫游画面…');
  await e25EnableVisuals();
  if(!$('profileSetup').hidden){
@@ -10497,7 +10548,7 @@ paceWalk=function(now){
      const next=e25SlowSamples>=2?Math.max(floor,walkScale-.05):Math.min(1,walkScale+.02);
      if(next!==walkScale){walkScale=next;updateSize();e25SlowSamples=0;e25FastSamples=0}
     }
-    if(!moving&&preset.autoDetail&&(e25SlowSamples>=4||e25FastSamples>=6)){
+    if(preset.autoDetail&&(e25SlowSamples>=4||e25FastSamples>=6)){
      const floor=preset.detail*.9;
      const next=e25SlowSamples>=4?Math.max(floor,detailScale-.04):Math.min(preset.detail,detailScale+.025);
      if(next!==detailScale){detailScale=next;scaleDynamicDetail();e25SlowSamples=0;e25FastSamples=0}
@@ -10605,7 +10656,7 @@ function e25QualityProfile(){return e25Quality[walkQuality]||e25Quality[2]}
 try{const saved=Number(localStorage.getItem(e25QualityKey));if(Number.isInteger(saved)&&saved>=0&&saved<e25Quality.length)walkQuality=saved}catch{}
 function e25ApplyLodQuality(){
  if(!linked.length)return;
- const scale=e25QualityProfile().detail;
+ const scale=detailScale;
  for(const item of linked){
   item.baseRanges??=item.ranges;
   const near=Math.max(.68,Math.sqrt(scale));
@@ -10964,6 +11015,12 @@ renderLake=function(){
  // Reproject the previous reflection for short aerial movements only.
  // Never recycle it across teleports, mode changes or shore-level movement.
  const now=performance.now();
+ // Keep reflections live on camera movement, but avoid redrawing a still view every frame.
+ if(playing&&life.mirrorTime&&now-life.mirrorTime<100&&rt.width===w&&rt.height===h&&
+    life.fov===cam.fov&&life.sunMode===study.mode&&life.eye.distanceToSquared(cam.position)<.0001&&
+    Math.abs(life.orientation.dot(cam.quaternion))>.999999){
+  life.hasReflection=true;return
+ }
  if(overview&&life.mirrorTime&&now-life.mirrorTime<112&&rt.width===w&&rt.height===h&&
     life.fov===cam.fov&&life.sunMode===study.mode&&Math.abs(life.orientation.dot(cam.quaternion))>.998&&
     life.eye.distanceToSquared(cam.position)<(controls.getDistance()*.15)**2){
@@ -11049,7 +11106,7 @@ renderStudy=function(local){e25UpdateViewDetails();streamView87();return e25OldR
 const e25OldUpdateWalkDetail=updateWalkDetail;
 updateWalkDetail=function(){
  e25OldUpdateWalkDetail();
- const scale=e25QualityProfile().detail;
+ const scale=detailScale;
  leafMaterial.uniforms.leafRange.value.set((playing?72:168)*scale,(playing?132:350)*scale)
 };
 
@@ -11069,7 +11126,7 @@ const e25TreeMapsPromise=Promise.all([
  './web/textures/bark_brown_02_arm_1k.jpg','./web/textures/bark_brown_02_nor_gl_1k.jpg',
  './web/textures/bark_willow_arm_1k.jpg','./web/textures/bark_willow_nor_gl_1k.jpg',
  './web/textures/leafy_grass_arm_1k.jpg','./web/textures/leafy_grass_nor_gl_1k.jpg'
-].map(url=>new T.TextureLoader().loadAsync(url))).then(([brownArm,brownNor,willowArm,willowNor,leafArm,leafNor])=>{
+].map(loadTexture)).then(([brownArm,brownNor,willowArm,willowNor,leafArm,leafNor])=>{
  for(const tex of [brownArm,brownNor,willowArm,willowNor,leafArm,leafNor]){
   tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.anisotropy=hardwareProfile.tier===0?1:2;tex.minFilter=T.LinearMipmapLinearFilter;tex.magFilter=T.LinearFilter
  }
@@ -11638,7 +11695,11 @@ async function e25EnableVisuals(){
  plantLitter102();addCrownFlakes98();e25BuildFallingPetals();
 
  finishStreets33();
- e25RepairCanteenFront(await frontages99);buildVolumes();
+ e25RepairCanteenFront(await frontages99);
+ study.plantAfterGrade();
+ study.plantAfterGrade=null;
+ applySnow();
+ buildVolumes();
  e25BuildCanteenTrees();
  fitCourts30();
  e25InstallSportsVolumes(); installGround33();
@@ -11757,7 +11818,18 @@ async function e25EnableVisuals(){
    if(item.ranges.length===1)item.ranges[0]=Math.max(item.ranges[0],18);
    item.baseRanges=item.ranges.slice();
    grassInstancesBefore+=total;
-   for(const tile of item.tiles)tile.items=tile.items.filter(j=>{const mx=item.p[j],my=-item.p[j+2],wet=e25InXiangsiLiftedWater(mx,my),ok=keep(j/3)&&!wet;if(wet)e25XiangsiLift.grassInstances++;if(ok)kept++;return ok});
+   for(const tile of item.tiles)tile.items=tile.items.filter(j=>{
+    const x=item.p[j],z=item.p[j+2];
+    if(e25InXiangsiLiftedWater(x,-z)){e25XiangsiLift.grassInstances++;return false}
+    if(!keep(j/3)||item.p[j+1]<-30)return false;
+    const ground=site.soil(x,z,true);
+    if(ground===undefined||laneHeight48(x,-z)!=null||deckHeight(x,-z)!=null)return false;
+    item.matrices[j/3*16+13]=item.p[j+1]=ground-.016;
+    kept++;
+    return true
+   });
+   const largestScale=Math.max(...e25Quality.map(q=>q.detail));
+   compactGrass(item,kept,Math.ceil(item.baseRanges[0]*Math.sqrt(largestScale))+1);
    grassInstancesAfter+=kept
   }else if(/垂柳/.test(name)){
    // 新挂点已经精简，不能再随机删除整束，否则枝端会露出孤立的木梢。
@@ -11828,6 +11900,20 @@ async function e25EnableVisuals(){
    for(const partMesh of item.parts.slice(0,detailed)){partMesh.castShadow=true;casters++}
  }
  for(const o of world.children)if(/双坡屋顶|屋檐|檐口/.test(o.name)){o.castShadow=true;casters++}
+ // Keep fine props and road undersides out of low-resolution walking reflections.
+ world.traverse(o=>{
+  if(!o.isMesh)return;
+  const name=o.name||o.parent?.name||'';
+  if(/道路实体底面|道路实体侧壁|车道标线|边线与分向线|排水沟|井盖|路缘石|编网|灯罩/.test(name))walkTrim.push(o);
+  if(!name.startsWith('场景细节.')||o.isInstancedMesh||clickable.includes(o))return;
+  const g=o.geometry;
+  if(!g.boundingSphere)g.computeBoundingSphere();
+  const radius=g.boundingSphere.radius;
+  if(radius<22)walkTrim.push(o);
+  if(radius<12&&!o.children.length){
+   e25ViewDetails.push({mesh:o,sphere:g.boundingSphere.clone(),surface:true,maxDistance:Math.max(75,radius*23)})
+  }
+ });
  const fineDetail=/窗扇|窗框|栏杆|扶手|门把|排水沟|路缘石|道路标线|车道标线|灯罩|弯臂|井盖|垃圾桶|长椅|座椅|花梗|花序|标牌|提示牌|装饰/;
  for(const o of world.children){
   // 分块网格由 walkChunks 逐格剔除。按整张地图中心距离会让近处人行道消失。
