@@ -14,9 +14,20 @@ window.prepareCampusFiles=async function(list){
   "gpu.js": "3fb38d4faa56a1a2034ac50a9d3a9d6417f146bd78f22817289b7b7e088f39d3",
   "camera.js": "884d473f59b21568b7a85b97c57e284b32463875be30ae887803be9628b003f1",
   "selfie.js": "76763d0b816edadfa3f148cbbc43ba2779502bbda5b7f6f3cdbe1687e546e031",
-  "milkfrog.js": "1e3a6720ca84e4674e60734861ab6183b6fd12f5f78cddc301c6720359367a4f",
   "roam.js": "824560b52c95c183eab69c17e91a15fab5e64d9a6f12cb02e79b44da76b93259",
-  "main.js": "56420ffcd66b8ff47d30cf4e513e742dea91a8633dd15ded2b8e94253931c111"
+  "armory.js": "28ebce492a6f206e10ae23b34a4cac7f6a8053eb1fe6560e660a71ae434695a5",
+  "particles.js": "758c7bbf135b4bd80edc529072fc678e00a68c9abd9cdb898badbddaeba1160f",
+  "vehicleDamage.js": "7f8d74a8020db5be0eb78de378a5e9fdb3012473114b9b29805da24e538f26fb",
+  "trafficHits.js": "145caf4556823abaa517f36b688df1f69f0b5d998d933d141da561c9e30d1bde",
+  "impacts.js": "e6354f804100775abf1f0ebc6db82196abde91258d1daa2a3def2cbd3dfba230",
+  "facadeDamage.js": "da36296ff025f5472e5ae05f0e8267382fbc075e3a9d76a205421e189e64e3de",
+  "projectiles.js": "bbd25def5237c5655ce8c4b70653b11ab5612304785389abf0dfdbd3bea01e4d",
+  "aircraft.js": "6a1e2a9093303dcc3676296ba17cb071bd258dd9697412e855f4e4940a852705",
+  "fleet.js": "8aabd9b70a895ab9279f45187ff08851fcc105907989d340fc8c8180b540c92a",
+  "equipment.js": "dd0c793d300e178393cefd577e103a889c61d23026239419f4c4330ee63c0023",
+  "effects.js": "abf035f51b2a1ed94df4ae3f6eb5ab062e8de0cb87819ceae04eb84cc28e3723",
+  "milkfrog.js": "9253f532e87890b17489c2eb67d498eef92a7b9eca7f5269e925cc54fc766333",
+  "main.js": "6406a743beda0d0a703fcff66b56cffaeb4ac567005e2286aa4d6af98e974f2c"
 };
  const urls=new Map();
  function get(name){

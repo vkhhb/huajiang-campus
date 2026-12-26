@@ -1,3 +1,4 @@
+import {tagArms,holdGun} from './armory.js?v=28ebce492a6f';
 import * as T from './vendor/three.js';
 
 // Local Y is up. The profile sweeps from the seat to the crown, facing -Z.
@@ -35,14 +36,19 @@ export function milkFrog(parent){
  shell.setAttribute('position',new T.Float32BufferAttribute(pos,3));shell.setAttribute('color',new T.Float32BufferAttribute(color,3));
  shell.setIndex(ix);shell.computeVertexNormals();
  mesh(torso,shell,new T.MeshStandardMaterial({vertexColors:true,roughness:.62}));
+ const eyes=[];
  const lip=new T.CatmullRomCurve3(Array.from({length:13},(_,k)=>{
   const a=k/6-1;return new V(.114*a,1.131+.007*a*a,-.397+.056*a*a)
  }));
  mesh(torso,new T.TubeGeometry(lip,18,.006,7,false),ink);
  for(const s of [-1,1]){
-  oval(torso,iris,.123*s,1.242,-.314,.056,.057,.047);
-  oval(torso,ink,.131*s,1.241,-.348,.032,.033,.023);
-  oval(torso,white,.131*s-.008,1.253,-.369,.008,.008,.005);
+  const eye=new T.Group();torso.add(eye);eyes.push(eye);eye.position.set(.123*s,1.242,-.314);
+  oval(eye,olive,0,0,.006,.06,.06,.047);
+  oval(eye,iris,0,.001,-.003,.055,.056,.047);
+  oval(eye,ink,.008*s,0,-.035,.032,.033,.023);
+  oval(eye,white,.008*s-.008,.012,-.056,.009,.009,.005);
+  oval(eye,white,.008*s+.01,-.009,-.056,.004,.004,.003);
+  oval(torso,olive,.046*s,1.183,-.393,.008,.005,.005);
   const upper=oval(torso,skin,0,0,0,.105,1,.112),lower=oval(torso,skin,0,0,0,.104,1,.102);
   const hand=oval(torso,olive,0,0,0,.078,.077,.05);
   for(let i=-1;i<=1;i++)oval(hand,olive,-s*.69,i*.56,-.25,.67,.28,.6);
@@ -59,7 +65,12 @@ export function milkFrog(parent){
   _d.subVectors(b,a);o.position.lerpVectors(a,b,.5);o.scale.y=_d.length()/2+cap;
   o.quaternion.setFromUnitVectors(up,_d.normalize())
  }
- function pose(body,limbs,amount,step,ride,sit,fall,tuck,land,gesture,poseHand){
+ tagArms(legs,true);
+ function pose(body,limbs,amount,step,ride,sit,fall,tuck,land,gesture,poseHand,held,pitch,bearing,shot){
+  const t=performance.now()*.001;
+  const open=gesture?1:1-.92*Math.max(0,1-Math.abs(t%4.15-2.6)/.115);
+  for(const eye of eyes)eye.scale.y=open;
+  torso.scale.y=1+.005*Math.sin(t*2.7)*(1-amount);
   torso.position.copy(body.position);torso.position.y-=ride||sit?.04:.39;
   torso.rotation.copy(body.rotation);torso.rotation.x*=.63;
   torso.rotation.z+=.053*amount*Math.sin(step);
@@ -74,7 +85,8 @@ export function milkFrog(parent){
    const a=_a.set(.29*s,.813,-.06),b=_b.set(.405*s,.559,-.207);
    hand.position.set(.144*s,.485,-.473);
    // Retarget the student's shoulder, elbow and wrist to the wider trunk.
-   const weight=ride||sit?1:Math.max(T.MathUtils.smoothstep(amount,0,.85),tuck,land,fall?.brace||0);
+   const carrying=held&&s>0&&!held.userData.gun;
+   const weight=ride||sit||carrying?1:Math.max(T.MathUtils.smoothstep(amount,0,.85),tuck,land,fall?.brace||0);
    if(weight>0){
     const elbow=_el.copy(src.elbow.position),wrist=_wr.copy(src.hand.position);
     elbow.y+=ride||sit?.04:.35;wrist.y+=ride||sit?.04:.35;
@@ -88,9 +100,14 @@ export function milkFrog(parent){
     b.lerp(elbow,weight);hand.position.lerp(wrist,weight);
     hand.rotation.x=weight*src.hand.rotation.x;hand.rotation.y=-s*weight*1.35
    }else hand.rotation.set(0,0,0);
+   if(carrying){
+    hand.position.set(s>0?.236:.105,.765,s>0?-.478:-.672);
+    if(s>0)held.position.copy(hand.position).applyMatrix4((torso.updateMatrix(),torso.matrix))
+   }
    poseHand(j,b,hand.position,gesture,true);
    span(upper,a,b,.086);span(lower,b,hand.position,.023)
   }
+  if(held?.userData.gun)holdGun(held,legs,true,pitch,bearing,shot)
  }
  return {root,pose}
 }
