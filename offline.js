@@ -16,7 +16,7 @@ window.prepareCampusFiles=async function(list){
   "selfie.js": "76763d0b816edadfa3f148cbbc43ba2779502bbda5b7f6f3cdbe1687e546e031",
   "milkfrog.js": "1e3a6720ca84e4674e60734861ab6183b6fd12f5f78cddc301c6720359367a4f",
   "roam.js": "824560b52c95c183eab69c17e91a15fab5e64d9a6f12cb02e79b44da76b93259",
-  "main.js": "1eb70b34930c07ca56a6302d8b5187f950849c79e96d668f4153d4ba79592709"
+  "main.js": "56420ffcd66b8ff47d30cf4e513e742dea91a8633dd15ded2b8e94253931c111"
 };
  const urls=new Map();
  function get(name){

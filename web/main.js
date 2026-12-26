@@ -4648,7 +4648,7 @@ function clearBody(x,y,h,radius,clearance=0){
   const k=clamp(Math.floor((y-588.86-Math.sign(y-588.86)*.18)/1.04),-5,4);
   if(air<.41&&(x-82)**2+(y-588.86-(k+.5)*1.04-Math.sign(k+.5)*.18)**2<(radius+.164)**2)return false
  }
- if(trunkObstacle(x,y,radius))return false;
+ if(inMonument(x,y,radius)||trunkObstacle(x,y,radius))return false;
  const tile=collisionTiles.get(collisionKey(x,y));
  // A real paving triangle is a solid floor even when the half-metre navigation
  // raster misses its edge. This removes one-cell air walls along sidewalks,
@@ -4688,6 +4688,7 @@ function clearBody(x,y,h,radius,clearance=0){
 }
 function canMoveTo(x,y){if(kit76.roof)return !collision76(new V(px,ground+air,-py),x-px,py-y,.19);if(obstacle32(x,y))return false;
  if(hall)return indoorSpace(x,y);
+ if(!riding&&!driving&&!linkFloor&&!aboard&&!shore74.wet&&doorAtDining(x,y))return true;
  if(linkFloor)return onLink(x,y);
  const crossing=cross74(x,y);if(crossing!==undefined)return crossing;
  const h=supportedHeight(x,y);
@@ -5146,9 +5147,98 @@ const diningPlans={
  '624036628':[-605,23,30,38,.24,0x496538,0xcd8658,7],
  '1417175071':[-182,-427,48,42,.24,0x82405b,0x498884,10]
 };
+// Entrance axes follow the outdoor footprint edges. A recessed portal at each
+// threshold joins the exterior to the smaller, schematic dining room.
+const foodDoors=[];
+function buildFoodDoors(){
+ const frame=batch(new T.BoxGeometry(),220,new T.MeshStandardMaterial({roughness:.58,emissive:0x232221}));
+ const profiles={
+  '606411548':[58,535,-Math.PI/2],
+  '606915477':[47.48,577.8,-1.485],
+  '625278114':[200.35,543.6,1.302],
+  '624036628':[-585.47,5,-1.305],
+  '1417175071':[-182,-462.94,.244]
+ };
+ for(const [id,[X,Y,a]] of Object.entries(profiles)){
+  const row=db.find(r=>r[8]===id),accent=diningPlans[id][5];
+  if(!row)continue;
+  const [x,y]=fromSite(X,Y,a,0,-1.36),outside=fromSite(x,y,a,0,-2.45);
+  const h=supportedHeight(x,y);
+  if(!Number.isFinite(h))continue;
+  const door={row,x,y,a,h,back:[...outside,a+Math.PI,row[0]+'门前'],panels:[],open:0};
+  foodDoors.push(door);
+  const box=(...args)=>part(frame,...args);
+  origin(x,y,a,h);
+  box(accent,0,3.18,.96,6.58,.27,3.42);
+  box(0xede8d4,0,3.012,1,6.33,.072,3.24);
+  box(0x162d36,0,1.48,-.72,5.6,3.02,.16);
+  box(accent,0,2.83,.015,5.6,.58,.22);
+  labelSign(row[0].split('（')[0]+'   ·   入口',0,2.83,.135,4.36,.39,'#fff3d1');
+  box(0x48554e,0,.009,.43,3.24,.018,1.42);
+  for(const s of [-1,1]){
+   box(0xe6d6bb,s*2.88,1.4,.14,.32,3.47,1.58);
+   box(0xc1824d,s*2.84,1.38,1.02,.27,3.33,.26);
+   box(0x809d9f,s*2.08,1.31,0,1.28,2.62,.085);
+   box(0xeff1df,s*2.08,1.21,.054,1.28,.075,.023);
+   box(0x334842,s*1.43,1.29,.08,.115,2.58,.13);
+   const panel=new T.Group();panel.rotation.y=-a;
+   const add=(color,u,v,w,H,depth,z=0)=>{
+    const m=new T.Mesh(new T.BoxGeometry(w,H,depth),new T.MeshStandardMaterial({color,roughness:.39,emissive:0x181613}));
+    m.position.set(u,v,z);panel.add(m)
+   };
+   add(0x63848b,0,1.26,1.42,2.52,.06);
+   for(const t of [-1,1])add(0x303f47,t*.686,1.26,.055,2.52,.09);
+   add(0xf5ecce,0,1.04,1.4,.09,.09);add(0xf4d5aa,-s*.54,1.34,.065,.5,.07,.09);
+   panel.name=row[0]+' · 自动门';scene.add(panel);door.panels.push([s,panel])
+  }
+  slideDining(door,0)
+ }
+ finishBankBatch(frame);frame.name='餐厅 · 门厅与雨棚'
+}
+function slideDining(door,openness){
+ door.open=openness;
+ for(const [s,panel] of door.panels){
+  const [x,y]=fromSite(door.x,door.y,door.a,s*(.71+openness*1.36),-.19);
+  panel.position.set(x,door.h,-y)
+ }
+}
+function doorAtDining(x,y){
+ for(const q of foodDoors){
+  if(Math.abs(q.x-x)>6||Math.abs(q.y-y)>6)continue;
+  const [u,v]=relative(x,y,q.x,q.y,q.a);
+  if(Math.abs(u)<1.13&&v>=-2.1&&v<=.5)return q
+ }
+}
+function walkDining(x,y){
+ if(riding||driving||linkFloor||resting||air>.12||aboard)return;
+ if(!hall){
+  const q=doorAtDining(x,y);
+  if(q&&relative(x,y,q.x,q.y,q.a)[1]>=-.1)enterDining(q.row,true)
+ }else if(hall.dining&&hall.floor===1&&!hall.flight){
+  const [X,Y,,D,a]=hall.dining,[u,v]=relative(x,y,X,Y,a);
+  if(Math.abs(u)<1.24&&v<=-D/2-.14){
+   const back=hall.door?.back??hall.back;clearHall();applyLanding(...back);place=back[3];refreshHud()
+  }
+ }
+}
+function updateDiningDoors(){
+ for(const q of foodDoors){
+  const near=!hall&&Math.abs(px-q.x)<6&&Math.abs(py-q.y)<6;
+  let amount=0;
+  if(near){
+   const [u,v]=relative(px,py,q.x,q.y,q.a);
+   if(Math.abs(u)<2.7&&v<.7)amount=1-T.MathUtils.smoothstep(-v,1.55,4.2)
+  }
+  if(Math.abs(amount-q.open)>.002)slideDining(q,amount)
+ }
+}
+
 function diningSpace(x,y,room,camera=false){
  const [X,Y,w,d,a]=room.dining,[u,v]=relative(x,y,X,Y,a);
+ const stair=storeySpace(room,x,y,camera);if(stair!==undefined)return stair;
+ if(room.floor===1&&Math.abs(u)<1.23&&v< -d/2+.45)return v> -d/2-.7;
  if(Math.abs(u)>w/2-.33||v< -d/2+.39||v>d/2-2.93)return false;
+ if(u>w/2-3.76&&v< -d/2+1.52)return false;
  return camera||!room.tables.some(([U,V])=>Math.abs(u-U)<1.12&&Math.abs(v-V)<1.28)
 }
 function diningSeat(){
@@ -5165,18 +5255,44 @@ function visitDining(row){
  else travel(row[0]);
  enterDining(row)
 }
-function enterDining(row){
+function enterDining(row,onFoot=false){
+ if(driving||aboard||race)return;
  if(riding)toggleVehicle();
- if(air>0||riding)return;
- const [X,Y,w,d,a]=diningPlans[row[8]];
- const back=[px,py,yaw,place];
- const floor=row[8]==='606411548'?clamp(1+Math.round((ground-contour(X,Y)-.44)/3.86),1,3):1;
- applyLanding(...fromSite(X,Y,a,0,-d/2+4.4),a);
+ if(air>.12||riding)return;
+ const [X,Y,,D,a]=diningPlans[row[8]],door=foodDoors.find(q=>q.row===row);
+ const back=door?.back??[px,py,yaw,place];
+ const floor=onFoot?1:row[8]==='606411548'?clamp(1+Math.round((ground-contour(X,Y)-.44)/3.86),1,3):1;
+ applyLanding(...fromSite(X,Y,a,0,-D/2+2.65),a);
  buildDining(row,floor);hall.back=back;ground=hall.level;pitch=first?.015:.115;refreshHud()
 }
 function buildDining(row,floor){
+ const plan=diningPlans[row[8]],[x,y,W,D,a]=plan,w=W/2,d=D/2;
+ const corner=(u,v)=>fromSite(x,y,a,u,v),angle=a-Math.PI/2;
+ const [X,Y]=corner(-w+2.48,-1.35);
+ const stair={x:X,y:Y,a:angle,at:(s,t)=>fromSite(X,Y,angle,s,t),depth:0};
+ const h={row,base:contour(row[1],row[2])+.56,count:row[7],levels:[],stair,flight:0,
+  rings:[[corner(-w,-d),corner(w,-d),corner(w,d),corner(-w,d)]],dining:plan,
+  door:foodDoors.find(q=>q.row===row),shells:[]};
+ const start=scene.children.length;
+ const full=makeHallSlab(h,false),cut=makeHallSlab(h,true);
+ const stone=new T.MeshStandardMaterial({color:0xb4a997,roughness:.68,emissive:0x494439});
+ for(let i=0;i<=h.count;i++){
+  const m=new T.Mesh(i&&i<h.count?cut:full,stone);
+  m.name=row[0]+' · '+(i===h.count?'屋面':(i+1)+'F 楼板');m.position.y=h.base+i*hallRise;
+  m.receiveShadow=true;scene.add(m);
+  if(i<h.count)buildDiningLevel(h,i+1)
+ }
+ world.traverse(o=>{if(o.isMesh&&(o.name===row[0]||o.name===row[0].split('（')[0])){
+  h.shells.push([o,o.layers.mask]);o.layers.mask=0
+ }});
+ h.meshes=scene.children.slice(start);hall=h;
+ $('floorUp').textContent='找上行';$('floorDown').textContent='找下行';$('storeys').hidden=false;
+ showStorey(clamp(floor,1,h.count))
+}
+function buildDiningLevel(h,floor){
+ const {row}=h;
  const plan=diningPlans[row[8]], [x,y,W,D,a,accent,seats,count]=plan,w=W/2,d=D/2;
- const level=contour(row[1],row[2])+.56+(floor-1)*(row[8]==='606411548'?4.43:3.68);
+ const level=h.base+(floor-1)*hallRise;
  const start=scene.children.length,tables=[];
  const solid=batch(new T.BoxGeometry(),6800,new T.MeshStandardMaterial({roughness:.64,emissive:0x34312c}));
  const round=batch(new T.CylinderGeometry(1,1,1,16),2200,new T.MeshStandardMaterial({roughness:.42,metalness:.15}));
@@ -5185,12 +5301,7 @@ function buildDining(row,floor){
  const box=(...args)=>part(solid,...args),lightBox=(...args)=>part(lamps,...args);
  const oak=0xe0b27b,ivory=0xfff8e8,metal=0x465157,cream=0xf1ecdd;
  origin(x,y,a,level);
- box(0xc5c3b8,0,-.073,0,W,.146,D);
- box(cream,0,3.51,0,W,.13,D);
- for(let u=-w;u<w;u+=1.2)box(0x98978e,u,.002,0,.009,.004,D);
- for(let z=-d;z<d;z+=1.2)box(0x98978e,0,.002,z,W,.004,.009);
  for(const s of [-1,1]){
-  box(cream,0,1.74,d*s,W,3.5,.15);
   box(cream,w*s,1.74,0,.15,3.5,D);
   box(accent,(w-.09)*s,.46,0,.05,.92,D);
   for(let z=-d+2;z<d-1;z+=3.28){
@@ -5199,14 +5310,43 @@ function buildDining(row,floor){
    box(oak,(w-.199)*s,.976,z,.26,.086,2.98);
    box(cream,(w-.164)*s,2.51,z,.036,.052,2.84)
   }
-  box(accent,1.03*s,1.32,d-.15,1.98,2.64,.16);
-  box(0x557885,1.03*s,1.64,d-.244,1.77,1.73,.059);
-  box(cream,.175*s,1.2,d-.3,.04,.58,.06)
  }
+ buildStair(h,floor,solid,level);origin(x,y,a,level);
+ for(const s of [-1,1]){
+  // Recessed exit, with a clear central opening on the ground floor.
+  box(cream,s*(w+1.55)/2,1.78,d,w-1.55,3.56,.15);
+  box(metal,s*1.55,1.32,d,.13,2.64,.2);
+  box(accent,s*2.28,1.28,d-.15,1.31,2.56,.14);
+  box(0x709da5,s*2.28,1.52,d-.24,1.16,1.84,.058);
+  box(oak,s*2.28,.495,d-.25,1.16,.24,.069);
+  if(floor===1)box(cream,s*1.55,1.29,d+.6,.16,2.6,1.35);
+ }
+ box(cream,0,1.77,-d,W,3.54,.15);
+ box(cream,0,3.09,d,3.16,.96,.16);
+ if(floor===1){
+  box(0x49554e,0,.011,d+.42,3.05,.022,1.85);
+  box(0x244748,0,1.33,d+1.32,3.1,2.66,.08);
+  for(const s of [-1,1])lightBox(0xbcd8d2,s*.73,1.57,d+1.25,1.34,1.92,.064)
+ }else box(0x546b75,0,1.32,d,3.1,2.64,.11);
  box(0x196750,0,2.98,d-.178,3.91,.52,.146);
  origin(x,y,a+Math.PI,level);
- labelSign('出口   EXIT    ·    T',0,2.98,-d+.255,3.53,.307,'#ffffff');
+ labelSign(floor===1?'出口   EXIT    ↓':'←   请走楼梯至一层',0,2.98,-d+.255,3.53,.307,'#ffffff');
  origin(x,y,a,level);
+ // Self-service water, tray return and a wall directory in the entrance lobby.
+ const U=w-2.02;
+ box(metal,U,.55,d-.64,2.76,1.1,1.1);box(ivory,U,1.13,d-.64,2.84,.12,1.15);
+ for(let k=0;k<3;k++)box(oak,U+.31,.32+.28*k,d-1.203,1.73,.18,.06);
+ for(let k=0;k<6;k++)box(0x73a6a1,U+.61,1.21+.043*k,d-.67,.68,.039,.45);
+ box(0x99adb3,U-.84,1.67,d-.58,.74,1.02,.64);
+ for(const t of [-1,1])box(t>0?0xb03924:0x215a91,U-.84+t*.14,1.71,d-.94,.11,.11,.17);
+ box(accent,U,2.55,d-.24,3.04,.52,.093);
+ origin(x,y,a+Math.PI,level);
+ labelSign('饮水  ·  餐具回收',-U,2.55,-d+.31,2.7,.32,'#ffffff');
+ origin(x,y,a,level);
+ const theme=['大众餐厅','风味餐厅','轻食餐厅'][floor-1];
+ box(accent,0,2.95,d-3.25,4.16,.65,.10);
+ labelSign(floor+'F   '+theme,0,2.95,d-3.18,3.75,.42,'#ffefc4');
+ for(const s of [-1,1])box(metal,s*1.64,3.4,d-3.25,.045,.37,.045);
  const z=-d+2.15,span=(W-.78)/count;
  const menu=['桂林米粉','家常小炒','自选快餐','面食坊','蒸菜','鲜汤煲','轻食','卤味饭','风味小吃','豆浆饮品'];
  box(accent,0,2.92,z,W-.2,.96,.55);
@@ -5256,10 +5396,11 @@ function buildDining(row,floor){
   lightBox(0x8bc9ba,u+span*.376,1.136,z+.605,.152,.092,.016)
  }
  // Clear aisles down the centre and in front of the serving counters.
- const columns=Math.max(1,Math.floor((w-1.42)/3.2));
+ const columns=Math.max(1,Math.floor((w-1.42)/(W<16?2.73:3.2)));
  const rows=Math.max(1,Math.floor((D-6.6)/3.44));
  for(let i=0;i<columns;i++)for(let j=0;j<rows;j++)for(const s of [-1,1]){
-  const u=s*(1.42+(i+.5)*(w-1.42)/columns),v=-d+5.2+(j+.5)*(D-6.6)/rows;
+  const u=s*(1.42+(i+.5)*(w-1.42)/columns),v=-d+3.1+(j+.5)*(D-7.55)/rows;
+  if(u< -w+3.65||v>d-4.45)continue;
   tables.push([u,v]);
   box(oak,u,.744,-v,1.66,.084,.827);
   box(0xf3dfb7,u,.791,-v,1.63,.018,.798);
@@ -5282,16 +5423,14 @@ function buildDining(row,floor){
  }
  for(let i=-columns;i<=columns;i++)for(let j=0;j<=rows;j++){
   const u=i*(w-1)/columns,v=(j+.5)*(D-2)/(rows+1)-d+1;
+  if(u< -w+3.5)continue;
   box(0x737f7c,u,3.363,v,1.94,.151,.404);
   lightBox(0xfffae7,u,3.271,v,1.82,.047,.344)
  }
- for(let i=-w+1;i<w;i+=2)box(0xd1cbbd,i,3.415,0,.036,.08,D);
+ for(let i=-w+3.65;i<w;i+=2)box(0xd1cbbd,i,3.415,0,.036,.08,D);
  for(const m of [solid,round,lamps,bowls])finishBankBatch(m);
  lamps.castShadow=false;
- hall={row,level,floor,dining:plan,tables,meshes:scene.children.slice(start)};
- place=row[0]+' · '+floor+'楼就餐区';
- $('currentFloor').textContent=floor+' 层';
- $('floorUp').disabled=floor>=row[7];$('floorDown').disabled=floor<=1;$('storeys').hidden=false
+ h.levels.push({tables,path:[],labels:scene.children.slice(start).filter(o=>!o.isInstancedMesh)})
 }
 
 // Keep just the occupied storey resident. Coordinates stay in the campus frame.
@@ -5339,6 +5478,7 @@ function thresholdHeight(x,y){
 // boxes touching a portal, keeping every other window in its original batch.
 
 function throughDoor(x,y){
+ if(!hall||hall.dining)walkDining(x,y);
  if(riding||linkFloor||resting||hall?.dining||hall?.flight||hall?.library||hall&&hall.floor!==1)return;
  const front=entry89(x,y);
  if(front&&Math.abs(front.u)<front.d.width-.62){
@@ -5365,6 +5505,7 @@ function throughDoor(x,y){
  }
 }
 function indoorSpace(x,y){
+ if(hall.dining)return diningSpace(x,y,hall);
  if(hall.stair){const ok=storeySpace(hall,x,y);if(ok!==undefined)return ok}
  const step=canStep(hall,x,y);
  if(step!==undefined)return step;
@@ -5373,7 +5514,6 @@ function indoorSpace(x,y){
   const q=entry89(x,y);
   if(q&&hall.row===q.d.row&&q.t>=-.94&&Math.abs(q.u)<q.d.width-(q.t<1?.66:.39))return true
  }
- if(hall.dining)return diningSpace(x,y,hall);
  if(hall.floor===1)for(const [X,Y,a] of site.doors[hall.row[8]]){
   if(Math.abs(x-X)>2.5||Math.abs(y-Y)>2.5)continue;
   const [u,t]=relative(x,y,X,Y,a);
@@ -5538,6 +5678,7 @@ function classroomGap(plan,x,y,X,Y,b){
 function showStorey(n){
  const h=hall;
  h.floor=n;h.level=h.base+(n-1)*hallRise;h.path=h.levels[n-1].path;
+ if(h.dining)h.tables=h.levels[n-1].tables;
  place=h.row[0]+' · '+n+'楼';
  $('currentFloor').textContent=n+' / '+h.count+' 层';
  $('floorUp').disabled=n===h.count;$('floorDown').disabled=n===1;
@@ -5806,7 +5947,7 @@ function buildDormHall(row,floor){
  $('storeys').hidden=false
 }
 function changeFloor(delta){
- if(hall?.stair)return pointToStair(delta);
+ if(hall?.stair){if(resting)toggleRest();return pointToStair(delta)}
  if(!hall)return;
  if(hall.dining&&resting)toggleRest();
  if(hall.track){mobilityNote("请先走到楼梯口");return}
@@ -5972,6 +6113,7 @@ function useHall(){if(elevated76())return;clearGear76();if(driving)return;
  buildHall(row,floor);hall.back=back;ground=hall.level;pitch=.084
 }
 function hallPrompt(){
+ updateDiningDoors();
  if(!playing||hall||resting){$('hallDoor').hidden=true;return}
  let d=41;nearHall=null;
  for(const row of db){
@@ -5988,6 +6130,8 @@ function hallPrompt(){
  }
  if(linkFloor)nearHall=db.find(q=>q[8]===(relative(px,py,222.48,438.03,linkAngle)[1]<0?'606411550':'606478146'));
  if(!linkFloor&&!riding)nearHall=near89(px,py)?.row||nearHall;
+ const doorway=doorAtDining(px,py);
+ if(doorway&&!linkFloor&&!riding&&!driving)nearHall=doorway.row;
  if(!linkFloor&&!riding&&!driving&&(Math.hypot(px-266,py-175)<25||inside74(site.libOutline,px,py))){
   nearHall=db.find(q=>q[8]==='r10058079');
   $('hallDoor').hidden=false;$('hallDoor').textContent='进入图书馆  T';return
@@ -8507,7 +8651,7 @@ function makeMap(){
  // Exact circular trunk tests replace coarse raster holes, avoiding square air walls.
 }
 function pixel(x,y){if(Math.abs(x)>1215||Math.abs(y)>1215)return 0;return navMap[Math.floor(2432-2*y)*4864+Math.floor(2432+2*x)]}
-function height(x,y){return hall?(hall.track?ground:hall.level):linkFloor&&onLink(x,y)?linkFloor:supportedHeight(x,y)}
+function height(x,y){return hall?(hall.track?ground:hall.level):linkFloor&&onLink(x,y)?linkFloor:doorAtDining(x,y)?.h??supportedHeight(x,y)}
 function baseHeight(x,y){
  let a=(x+1120)/20,b=(y+1020)/20,i=Math.floor(a),j=Math.floor(b),t=navData.terrain;
  if(!t[j]||!t[j+1])return 0;
@@ -8700,6 +8844,47 @@ function portal76(x,y){
   if(Math.abs(x-d.x)>7||Math.abs(y-d.y)>7)continue;
   const [u,t]=relative(x,y,d.x,d.y,d.a);
   if(t>=-.8&&t<=d.end+2.45&&Math.abs(u)<1.58)return d
+ }
+}
+// The lakeside monument shares two geometry buffers with remote objects.
+// Only move the vertices inside its surveyed plinth footprint.
+function inMonument(x,y,pad=0){
+ return Math.abs(x-433)<=2.26+pad&&Math.abs(y-303)<=1.325+pad
+}
+function seatMonument(){
+ const parts=[],ground=site.soil(433,-303,false);
+ if(!Number.isFinite(ground))return;
+ const base=ground-.017,step=.229,cap=base+3*step;
+ let lower=Infinity,blade=Infinity;
+ world.traverse(o=>{
+  if(!o.isMesh||!/^场景细节\.(42\d|430)$/.test(o.name))return;
+  const g=o.geometry,p=g.attributes.position,ids=[],id=Number(o.name.slice(-3)),bottom=new Map();
+  for(let i=0;i<p.count;i++){
+   const x=p.getX(i),y=-p.getZ(i),z=p.getY(i);
+   if(!inMonument(x,y,.055))continue;
+   ids.push(i);
+   if(id===420){
+    const k=x+','+y;bottom.set(k,Math.min(bottom.get(k)??Infinity,z))
+   }else if(id===421)lower=Math.min(lower,z);
+   else if(id!==430)blade=Math.min(blade,z)
+  }
+  if(ids.length)parts.push({id,p,g,ids,bottom})
+ });
+ if(!Number.isFinite(lower+blade))return;
+ for(const {id,p,g,ids,bottom} of parts){
+  for(const i of ids){
+   const x=p.getX(i),y=-p.getZ(i),z=p.getY(i);
+   if(id===420){
+    const u=Math.abs(x-433),tier=u>2.1?0:u>1.83?1:2;
+    const floor=bottom.get(x+','+y);
+    const bottomHeight=tier?base+step*tier:Math.min(base,site.soil(x,-y,false)??ground)-.008;
+    p.setY(i,z-floor>.1?base+(tier+1)*step:bottomHeight)
+   }else if(id===430)p.setY(i,cap-.118+(z-g.boundingBox.min.y)*.84);
+   else p.setY(i,cap-.012+z-lower)
+  }
+  p.needsUpdate=true;
+  if(id===420)g.computeVertexNormals();
+  g.computeBoundingBox();g.computeBoundingSphere()
  }
 }
 function alignContacts(){
@@ -10427,7 +10612,7 @@ function tick(){paceWalk(performance.now());if(!driving&&!elevated76()){chatFram
    const {row,back,floor}=hall;
    clearHall();buildHall(row,floor+delta);hall.back=back
   });
-  else if(!hall&&!linkFloor)ground=supportedHeight(px,py);
+  else if(!hall&&!linkFloor)ground=doorAtDining(px,py)?.h??supportedHeight(px,py);
  }
  if(!resting&&!elevated76())ground=height(px,py);
  }
@@ -11699,6 +11884,7 @@ async function e25LowerXiangsiRoad(){
  for(const o of world.children){
  if(performance.now()>loadSliceEnd)await yieldLoad();
  if(!o.isMesh||o.isInstancedMesh||o===hill||o===road||o===ring||/花江与湖泊|天空|远景/.test(o.name)||!o.geometry)continue;const g0=o.geometry;if(!g0.boundingBox)g0.computeBoundingBox();const b=g0.boundingBox;if(!b)continue;const minXw=b.min.x+o.position.x,maxXw=b.max.x+o.position.x,minZw=b.min.z+o.position.z,maxZw=b.max.z+o.position.z,width=maxXw-minXw,depth=maxZw-minZw,cx=(minXw+maxXw)*.5,cy=-(minZw+maxZw)*.5;if(cx<325||cx>735||cy<-90||cy>535||width>180||depth>180)continue;const pad=lakePads.find(a=>a.match.test(o.name));
+ if(/^场景细节\.(42\d|430)$/.test(o.name)&&inMonument(cx,cy,.1))continue;
  let delta=pad?pad.delta:e25GroundDeltaAt(cx,cy);
  if(/办公大楼北侧 · 停车/.test(o.name))delta=e25GroundDeltaAt(370.3,18.7);
  if(/横桥/.test(o.name)){
@@ -12578,7 +12764,7 @@ async function e25EnableVisuals(){
  };
  seatLakeLamps(objects["街道 · 白色弯臂与灯罩"]);await prepareWalkTiles72();
  await loadingPhase('正在检查步道和湖岸…');buildSurfaces76();await yieldLoad();
- shoreSetup74();alignContacts();await yieldLoad();setupSharing();e25ConfigureWideRiders();
+ shoreSetup74();alignContacts();seatMonument();buildFoodDoors();await yieldLoad();setupSharing();e25ConfigureWideRiders();
  await loadingPhase('正在准备近景植被…');
  // Slab undersides share their vertices and stay in the model.
  let freedBottomBytes=0,freedBottomTriangles=0;
@@ -12686,7 +12872,7 @@ async function e25EnableVisuals(){
    for(const tile of item.tiles)tile.items=tile.items.filter(j=>{
     const x=item.p[j],z=item.p[j+2];
     if(e25InXiangsiLiftedWater(x,-z)){e25XiangsiLift.grassInstances++;return false}
-    if(!keep(j/3)||item.p[j+1]<-30)return false;
+    if(!keep(j/3)||item.p[j+1]<-30||inMonument(x,-z,.18))return false;
     const ground=site.soil(x,z,true);
     if(ground===undefined||laneHeight48(x,-z)!=null||deckHeight(x,-z)!=null)return false;
     item.matrices[j/3*16+13]=item.p[j+1]=ground-.016;
