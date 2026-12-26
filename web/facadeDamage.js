@@ -2,6 +2,9 @@ import * as T from './vendor/three.js';
 const V=T.Vector3;
 const lifetime=100,records=new Map(),active=[],debris=[];
 const broken=[],breaches=[];
+const detailed=new WeakMap();
+export function registerFacadeDetail(obj,geometry){detailed.set(obj,geometry)}
+export function hasFacadeDamage(obj){return records.has(obj.geometry)}
 let session=false;
 // Batch restoration uses the original indices, even for overlapping blasts.
 export function setDamageSession(enabled,f){
@@ -215,7 +218,10 @@ function fragment(obj,material,name){
 export function fracture(scene,hit,explosive,crack,through){
  if(!hit.object)return false;
  if(hit.instanceId!=null){hit.finish="glass";return breakPane(scene,hit)}
- const obj=hit.object.userData.damageParent||hit.object,g=obj.geometry;
+ const obj=hit.object.userData.damageParent||hit.object;
+ // The reduced mesh shares the attributes but indexes only large triangles.
+ // Cut the detailed mesh even if the initial hit came from a distant view.
+ const g=detailed.get(obj)||obj.geometry;
  const label=obj.name||obj.parent?.name||'';
  if(!g.index||(!g.attributes.paneID&&!building.test(label)))return false;
  const p=hit.point,n=hit.normal,u=new V().crossVectors(n,Math.abs(n.y)>.85?new V(1,0,0):new V(0,1,0)).normalize();
@@ -253,6 +259,7 @@ export function fracture(scene,hit,explosive,crack,through){
   groups[+isGlass].push({i,ids:[a,b,d],points:q.map(w=>w.clone())})
  }
  if(!groups[0].length&&!groups[1].length)return false;
+ obj.geometry=g;
  // A pane and its backing wall may be millimetres apart. Keep the
  // two responses separate and preserve the backing behind broken glass.
  if(!explosive&&groups[1].length){groups[0].length=0;crack?.(hit)}

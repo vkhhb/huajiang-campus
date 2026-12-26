@@ -1,5 +1,5 @@
 import {gunNames,isRifle,isGun,holdGun,previewArms,tagArms,viewWeapon} from './armory.js?v=28ebce492a6f';
-import {fracture,tickSurfaces,blastFacade} from './facadeDamage.js?v=da36296ff025';
+import {registerFacadeDetail,hasFacadeDamage,fracture,tickSurfaces,blastFacade} from './facadeDamage.js?v=0aa5c4150bbc';
 import {hurtVehicle,tickVehicles} from './vehicleDamage.js?v=7f8d74a8020d';
 import {hitTraffic,addScorch} from './trafficHits.js?v=145caf455682';
 import {largeHit88Impl} from './impacts.js?v=e6354f804100';
@@ -2746,6 +2746,7 @@ async function setupTrim(){
    const low=new T.BufferGeometry();low.attributes={...g.attributes};low.setIndex(out);low.boundingBox=box;
    low.boundingSphere=box.getBoundingSphere(new T.Sphere());
    const scale=hardwareProfile.tier===0?.78:hardwareProfile.tier===2?1.08:1;
+   registerFacadeDetail(o,g);
    distantTrim.push({o,g,low,box,dist:(fine?78:125)*scale,fine})
   }
  }
@@ -2757,7 +2758,8 @@ function walkTrimUpdate(){
  trimPlaying=playing;trimEye.copy(cam.position);
  for(const {o,g,low,box,dist,fine} of distantTrim){
   const d=box.distanceToPoint(cam.position),limit=dist+(o.geometry===g?9:0);
-  o.geometry=d>(playing?limit:limit*2.4)?low:g;
+  // Keep edits on the same index buffer until the last cut is restored.
+  o.geometry=hasFacadeDamage(o)?g:d>(playing?limit:limit*2.4)?low:g;
   if(fine)o.visible=!playing||d<limit+(hardwareProfile.tier===0?9:16)
  }
 }
