@@ -8,7 +8,7 @@ import {effectMap88,animateBurst88} from './particles.js?v=758c7bbf135b';
 import {cue78Impl} from './effects.js?v=abf035f51b2a';
 import {createVehicleModels} from './fleet.js?v=8aabd9b70a89';
 import {models76Impl} from './equipment.js?v=dd0c793d300e';
-import {installAxes,stairSites,makeStair,canStep,stepFloor,stairAt,gallery,storey,dressStudent,studentFace,makeNeighbors,hallWalkers,frameMeter,createWatchdog,afterInput} from './roam.js?v=824560b52c95';
+import {installAxes,stairSites,makeStair,canStep,stepFloor,stairAt,gallery,storey,dressStudent,studentFace,makeNeighbors,hallWalkers,frameMeter,createWatchdog,afterInput} from './roam.js?v=a7cf4f9c4aa1';
 import {assetBytes} from './assets.js?v=41268c2444fb';
 import {tileIndex,compactGrass} from './gpu.js?v=3fb38d4faa56';
 import {createCamera} from './camera.js?v=884d473f59b2';
@@ -142,6 +142,7 @@ async function loadZone87(zone){
   if(group.children.length!==zone.count)throw Error('invalid detail count');
   if(!zone.wanted)return;
   finishMaterials87(group);tuneCampusSurfaces(group);
+  if(hall?.classroom)maskOldHalls(hall,group);
   for(const mesh of group.children){
    const geo=mesh.geometry;
    geo.computeBoundingBox();geo.computeBoundingSphere();
@@ -5598,7 +5599,7 @@ function thresholdHeight(x,y){
 
 function throughDoor(x,y){
  if(!hall||hall.dining)walkDining(x,y);
- if(riding||linkFloor||resting||hall?.dining||hall?.flight||hall?.library||hall&&hall.floor!==1)return;
+ if(riding||linkFloor||resting||hall?.dining||hall?.flight||hall?.track||hall?.library||hall&&hall.floor!==1)return;
  const front=entry89(x,y);
  if(front&&Math.abs(front.u)<front.d.width-.62){
   const {d,t}=front;
@@ -5630,9 +5631,16 @@ function throughDoor(x,y){
   }
  }
 }
+function pastDormEnd(x,y,pad){
+ if(!hall.dorm||hall.floor===1)return false;
+ const q=residences.get(hall.row[8]);
+ return Math.abs((x-q.x)*Math.cos(q.a)-(y-q.y)*Math.sin(q.a))>q.L/2-pad
+}
 function indoorSpace(x,y){
+ if(pastDormEnd(x,y,.32))return false;
  if(hall.dining)return diningSpace(x,y,hall);
  if(hall.stair){const ok=storeySpace(hall,x,y);if(ok!==undefined)return ok}
+ if(hall.classroom){const ok=classroomSpace(hall,x,y);if(ok!==undefined)return ok}
  const step=canStep(hall,x,y);
  if(step!==undefined)return step;
  if(hall.track&&hall.track.s&&stairAt(hall,px,py)?.t>.03)return false;
@@ -5667,68 +5675,98 @@ function clearHall(){
  for(const res of resources)res?.dispose()
  lobbyBatch.visible=true;hall=null;$('storeys').hidden=true
 }
-// Storeys share one plan. Coordinates along the chosen corridor are s (length)
-// and t (left of the centre line). Positive t is reserved for the stairwell.
-const hallRise=3.95,flightRun=6.6,risers=22;
+// Straight runs for the library and dining rooms, paired return flights for teaching wings.
+const hallRise=storey,flightRun=6.6,risers=22;
+// Reserve a bay off each end of the hall. The doorway starts exactly at
+// the wall line. Neither the floor cut nor the steps enter the corridor.
 function planHall(row){
  const path=site.halls[row[8]],doors=site.doors[row[8]],count=row[7];
- const runs=[];
- for(let i=1;i<path.length;i++){
-  const [x,y]=path[i-1],[X,Y]=path[i],len=Math.hypot(X-x,Y-y);
-  runs.push({x,y,len,a:Math.atan2(y-Y,X-x)})
- }
- runs.sort((a,b)=>b.len-a.len);
- const ref=runs[0],mid=fromSite(ref.x,ref.y,ref.a,ref.len/2,0);
+ const runs=path.slice(1).map(([X,Y],i)=>{
+  const [x,y]=path[i];return {x,y,len:Math.hypot(X-x,Y-y),a:Math.atan2(y-Y,X-x)}
+ });
+ const longest=runs.slice().sort((a,b)=>b.len-a.len)[0];
+ const mid=fromSite(longest.x,longest.y,longest.a,longest.len/2,0);
  const contains=(loops,x,y)=>inside74(loops[0],x,y)&&!loops.slice(1).some(r=>inside74(r,x,y));
- const shell=navData.build.find(loops=>contains(loops,...mid));
- const rings=site.schools[row[8]]?[site.schools[row[8]]]:shell;
- let best=-Infinity,stair;
- for(const run of runs){
-  if(run.len<15)continue;
-  for(const d of [9,run.len-9,run.len/2,run.len*.33,run.len*.67]){
-   if(d<7||d>run.len-7)continue;
-   const [x,y]=fromSite(run.x,run.y,run.a,d,0);
-   for(const flip of [0,Math.PI]){
-    const a=run.a+flip,at=(s,t)=>fromSite(x,y,a,s,t);
-    const fits=(w,lo,hi)=>{
-     for(const u of [-w,0,w])for(const t of [lo,hi])if(!contains(rings,...at(u,t)))return false;
-     return true
-    };
-    if(!fits(4.3,-1.9,1.95))continue;
-    const gate=gates89.find(q=>q.id===row[8]);
-    if(gate&&Math.hypot(x-gate.x,y-gate.y)<7+gate.reach)continue;
-    let depth=0;
-    for(let z=2.5;z<=7.5;z+=.25){
-     if(!fits(3.7,-z,-2))break;
-     depth=z
-    }
-    const score=(depth>=5?100:0)+depth+Math.min(run.len,100)*.01-Math.min(d,run.len-d)*.02;
-    if(score>best){best=score;stair={x,y,a,at,depth:depth>=5?depth:0}}
+ const rings=site.schools[row[8]]?[site.schools[row[8]]]:navData.build.find(loops=>contains(loops,...mid));
+ const gate=gates89.find(q=>q.id===row[8]);
+ const stairs=[];
+ function fits(at,w,depth){
+  for(const u of [-w,-w/2,0,w/2,w])for(const v of [0,1.4,depth/2,depth-.7,depth]){
+   const [x,y]=at(u,v);
+   if(!contains(rings,x,y)||hallDistance(x,y,path)<1.96)return false;
+   if(gate){
+    const [side,d]=local89(gate,x,y);
+    if(Math.abs(side)<gate.width+.43&&d<gate.reach&&d>-.3)return false
+   }
+   for(const s of stairs){
+    const [a,b]=relative(x,y,s.x,s.y,s.a);
+    if(Math.abs(a)<2.2&&b>-.32&&b<5.42)return false
+   }
+  }
+  return true
+ }
+ for(const end of [0,1]){
+  const seg=end?runs.at(-1):runs[0];
+  outer:for(let d=4.25;d<seg.len-2.6;d+=.25){
+   const [cx,cy]=fromSite(seg.x,seg.y,seg.a,end?seg.len-d:d,0);
+   for(const a of [seg.a,seg.a+Math.PI]){
+    const [x,y]=fromSite(cx,cy,a,0,1.97);
+    const at=(u,t)=>fromSite(x,y,a,u,t);
+    if(!fits(at,2.12,5.27))continue;
+    stairs.push({x,y,c:Math.cos(a),s:Math.sin(a),a,at,number:end+1});
+    break outer
    }
   }
  }
- if(!stair){
-  const [x,y]=mid,a=ref.a;
-  stair={x,y,a,at:(s,t)=>fromSite(x,y,a,s,t),depth:0}
+ // Keep the furnished classroom separate, including its doorway.
+ let classroom;
+ select:for(const run of runs.slice().sort((a,b)=>b.len-a.len)){
+  for(let i=0;i<run.len-8;i++){
+   const d=run.len/2+(i%2?-1:1)*Math.ceil(i/2);
+   const [x,y]=fromSite(run.x,run.y,run.a,d,0);
+   for(const a of [run.a,run.a+Math.PI]){
+    const at=(s,t)=>fromSite(x,y,a,s,t);
+    for(let depth=7.5;depth>=5;depth-=.5){
+     if(fits((u,v)=>at(u,-1.97-v),3.86,depth-1.84)){
+      classroom={x,y,a,depth,at};break select
+     }
+    }
+   }
+  }
  }
- const base=contour(row[1],row[2])+.52;
- return {row,path,doors,base,count,stair,rings,flight:0,levels:[]}
+ return {row,path,doors,base:contour(row[1],row[2])+.52,count,stairs,classroom,rings,levels:[]}
 }
+
 function hallCoords(plan,x,y){
- const r=plan.stair;
+ const r=plan.classroom||plan.stair;
  return relative(x,y,r.x,r.y,r.a)
 }
 function makeHallSlab(plan,opening){
  const poly=ring=>ring.map(([x,y])=>new T.Vector2(x,y));
  const shape=new T.Shape(poly(plan.rings[0]));
  for(const ring of plan.rings.slice(1))shape.holes.push(new T.Path(poly(ring)));
- if(opening){
+ if(opening&&plan.stairs){
+  for(const {at} of plan.stairs){
+   shape.holes.push(new T.Path(poly([at(-1.87,0),at(1.87,0),at(1.87,5.02),at(-1.87,5.02)])))
+  }
+ }else if(opening){
   const at=plan.stair.at,L=flightRun/2;
   shape.holes.push(new T.Path(poly([at(-L,.36),at(L,.36),at(L,1.82),at(-L,1.82)])))
  }
  const geo=new T.ExtrudeGeometry(shape,{depth:.39,bevelEnabled:false,steps:1});
  geo.rotateX(-Math.PI/2);geo.translate(0,-.39,0);
  return geo
+}
+// Instanced round sections, including the curved returns and wall brackets.
+// A flight spans storeys, so its rails must stay visible like the treads.
+function railBatch(capacity){
+ const m=batch(new T.CylinderGeometry(1,1,1,10),capacity,new T.MeshStandardMaterial({
+  metalness:.34,roughness:.32,envMap:study.polished,envMapIntensity:.46,emissive:0x212322
+ }));
+ m.name='楼梯与外廊 · 金属扶手';
+ const tube=(color,r,a,b)=>limb(m,new V(...a),new V(...b),r,color,actorRoot.matrix);
+ tube.finish=()=>finishBankBatch(m);
+ return tube
 }
 function buildStair(plan,floor,b,level){
  const {x,y,a}=plan.stair;
@@ -5764,8 +5802,8 @@ function buildStair(plan,floor,b,level){
 }
 // Side classroom opposite the flight, sized to the available facade depth.
 function addClassroom(plan,floor,b,level){
- const {x,y,a,depth}=plan.stair;
- if(!depth)return;
+ if(!plan.classroom)return;
+ const {x,y,a,depth}=plan.classroom;
  origin(x,y,a,level);
  const box=(c,...args)=>part(b,c,...args);
  const wall=0xf3f1e8;
@@ -5785,8 +5823,22 @@ function addClassroom(plan,floor,b,level){
  origin(x,y,a+Math.PI,level);
  labelSign(floor+'01  教室',0,2.94,-1.825,1.38,.287,'#164b52')
 }
+function schoolWallSpans(plan,x,y,X,Y){
+ const length=Math.hypot(X-x,Y-y),a=Math.atan2(y-Y,X-x),holes=[];
+ for(const s of plan.stairs){
+  const [u,t]=relative(s.x,s.y,x,y,a);
+  if(Math.abs(t)<.012&&u>0&&u<length&&Math.cos(s.a-a)>.999)holes.push(u)
+ }
+ const spans=[];let start=0;
+ for(const u of holes.sort((a,b)=>a-b)){
+  if(u-start>1.93)spans.push([start,u-1.91]);
+  start=u+1.91
+ }
+ if(length>start+.01)spans.push([start,length]);
+ return spans
+}
 function classroomGap(plan,x,y,X,Y,b){
- if(!plan.stair.depth)return false;
+ if(!plan.classroom)return false;
  const [s,t]=hallCoords(plan,x,y),[S,T]=hallCoords(plan,X,Y);
  if(Math.abs(t+1.97)>.015||Math.abs(T+1.97)>.015||Math.min(s,S)>-.96||Math.max(s,S)<.96)return false;
  const half=Math.abs(S-s)/2,center=-(s+S)*.5*Math.sign(S-s);
@@ -5821,8 +5873,10 @@ function storeySpace(h,x,y,camera=false){
   if(s<=0&&h.floor>=h.count||s>0&&h.floor===1)return false
  }
  if(h.library)return librarySpace(h,x,y,camera);
- const depth=h.stair.depth;
- if(depth&&Math.abs(s)<3.78&&t< -1.44){
+}
+function classroomSpace(h,x,y,camera=false){
+ const [s,t]=hallCoords(h,x,y),depth=h.classroom.depth;
+ if(Math.abs(s)<3.78&&t< -1.44){
   const z=-t;
   if(z<2.53)return Math.abs(s)<.61;
   if(z>=depth-.42||Math.abs(s)>3.2)return false;
@@ -5860,6 +5914,63 @@ function pointToStair(delta){
  ground=h.level;resetMotion();
  announce('沿台阶向前走'+(delta>0?'上楼':'下楼')+' · W 或摇杆')
 }
+// A few exported buildings still contain older walls across the walkable
+// hall. Only suppress meshes intersecting the new interior while inside.
+function maskOldHalls(h,root){
+ const ring=h.rings[0],bounds=new T.Box3();
+ const check=h.doors.length===2?{...h,path:[h.doors[0],...h.path,h.doors[1]]}:h;
+ for(const [x,y] of ring){
+  bounds.expandByPoint(new V(x,h.base,-y));
+  bounds.expandByPoint(new V(x,h.base+h.count*hallRise,-y))
+ }
+ const box=new T.Box3();
+ root.traverse(o=>{
+  if(!o.isMesh||o.isInstancedMesh||!o.geometry.index||!o.layers.mask||!o.geometry.drawRange.count)return;
+  const name=o.name||o.parent.name;
+  if(!/楼|学院|教学|中心|十一教|场景细节|宿舍|翼|窗扇/.test(name))return;
+  const g=o.geometry;
+  if(!g.boundingBox)g.computeBoundingBox();
+  if(!bounds.intersectsBox(box.copy(g.boundingBox).applyMatrix4(o.matrixWorld)))return;
+  if(overlapsSchool(check,o)){h.shells.push([o,o.layers.mask]);o.layers.mask=0}
+ })
+}
+function overlapsSchool(h,o){
+ if(!o.isMesh||o.isInstancedMesh||!o.geometry.index||!o.geometry.drawRange.count)return false;
+ const g=o.geometry;
+ if(!g.boundingBox)g.computeBoundingBox();
+ const bounds=new T.Box3().copy(g.boundingBox).applyMatrix4(o.matrixWorld);
+ const pos=g.attributes.position,ix=g.index.array,raw=pos.array;
+ const tr=new T.Triangle(),matrix=new T.Matrix4(),test=new T.Box3(),unit=new T.Box3();
+ function room(x,y,a,half,depth){
+  const high=h.count*hallRise;
+  unit.min.set(-half,.18,-depth);unit.max.set(half,high-.52,depth);
+  matrix.makeRotationY(-a).setPosition(x,h.base,-y);
+  if(!bounds.intersectsBox(test.copy(unit).applyMatrix4(matrix)))return false;
+  // Reject distant faces in mesh space before transforming vertices.
+  test.applyMatrix4(o.matrixWorld.clone().invert());
+  const lo=test.min,hi=test.max;
+  matrix.invert().multiply(o.matrixWorld);
+  const end=Math.min(ix.length,g.drawRange.start+g.drawRange.count);
+  for(let i=g.drawRange.start;i<end;i+=3){
+   const a=ix[i]*3,b=ix[i+1]*3,c=ix[i+2]*3;
+   if(Math.min(raw[a],raw[b],raw[c])>hi.x||Math.max(raw[a],raw[b],raw[c])<lo.x||
+      Math.min(raw[a+2],raw[b+2],raw[c+2])>hi.z||Math.max(raw[a+2],raw[b+2],raw[c+2])<lo.z||
+      Math.min(raw[a+1],raw[b+1],raw[c+1])>hi.y||Math.max(raw[a+1],raw[b+1],raw[c+1])<lo.y)continue;
+   tr.a.fromBufferAttribute(pos,ix[i]).applyMatrix4(matrix);
+   tr.b.fromBufferAttribute(pos,ix[i+1]).applyMatrix4(matrix);
+   tr.c.fromBufferAttribute(pos,ix[i+2]).applyMatrix4(matrix);
+   if(unit.intersectsTriangle(tr))return true
+  }
+  return false
+ }
+ for(let i=1;i<h.path.length;i++){
+  const [x,y]=h.path[i-1],[X,Y]=h.path[i];
+  if(room((X+x)/2,(Y+y)/2,Math.atan2(y-Y,X-x),Math.hypot(X-x,Y-y)/2,1.92))return true
+ }
+ for(const s of h.stairs)if(room(...s.at(0,2.5),s.a,1.84,2.5))return true;
+ const c=h.classroom;
+ return c&&room(...c.at(0,-(c.depth+1.97)/2),c.a,3.59,(c.depth-1.97)/2)
+}
 function buildHall(row,floor){
  const dining=!!diningPlans[row[8]];
  $('floorUp').textContent=dining?'上楼':'找上行';
@@ -5867,6 +5978,7 @@ function buildHall(row,floor){
  if(dining)return buildDining(row,floor);
  if(!isTeachingHall(row[8]))return buildDormHall(row,floor);
  const h=planHall(row),start=scene.children.length;
+ h.shells=[];maskOldHalls(h,world);
  const base=makeHallSlab(h,false),cut=makeHallSlab(h,true);
  const slabMat=new T.MeshStandardMaterial({color:0xd3cbbb,roughness:.57,emissive:0x35322b});
  for(let j=0;j<=h.count;j++){
@@ -5902,13 +6014,21 @@ function buildHallStorey(plan,floor){
   }
  }
  const outline=edges[1].concat(edges[0].reverse());
- buildStair(plan,floor,b,level);
+ const tube=railBatch(224);
+ for(const s of plan.stairs)makeStair(s,level,floor,plan.count,origin,box,labelSign,tube,true);
+ tube.finish();
  addClassroom(plan,floor,b,level);
  let num=0;
  for(let j=0;j<outline.length;j++){
   const [x,y]=outline[j],[X,Y]=outline[(j+1)%outline.length],len=Math.hypot(X-x,Y-y);
   origin((x+X)/2,(y+Y)/2,Math.atan2(y-Y,X-x),level);
-  if(classroomGap(plan,x,y,X,Y,b)||gap89(row,floor,x,y,X,Y,b))continue;
+  for(const [left,right] of schoolWallSpans(plan,x,y,X,Y)){
+   const a=Math.atan2(y-Y,X-x),mid=(left+right)/2;
+   const [cx,cy]=fromSite(x,y,a,mid,0);
+   const [u,v]=fromSite(x,y,a,left,0),[U,V]=fromSite(x,y,a,right,0);
+   const len=right-left;
+   origin(cx,cy,a,level);
+   if(classroomGap(plan,u,v,U,V,b)||gap89(row,floor,u,v,U,V,b))continue;
   if(exits&&(j+1)%path.length===0){
    for(const s of [-1,1])box(white,s*1.63,1.4,0,.67,2.8,.22);
    box(white,0,3.18,0,len,.82,.23);
@@ -5946,13 +6066,13 @@ function buildHallStorey(plan,floor){
    box(white,u+.99,1.203,.126,1.98,.089,.248);
    box(white,u,3.42,.153,span,.22,.31);
    // Keep floor trim and ceiling lights clear of the stairwell opening.
-   const [lx,ly]=fromSite((x+X)/2,(y+Y)/2,Math.atan2(y-Y,X-x),u,-1.97);
-   if(j<path.length-1&&Math.hypot(lx-plan.stair.x,ly-plan.stair.y)>flightRun/2+span/2+2){
+   if(j<path.length-1){
     box(0x979c99,u,3.495,1.97,.49,.082,1.63);
     box(0xfffbe4,u,3.442,1.97,.417,.037,1.47);
     for(let t=0;t<5;t++)box(0xa89f90,u+t*span/5,.004,1.97,.009,.007,3.93)
    }
   }
+ }
  }
  finishBankBatch(b);finishBankBatch(panes);
  b.name=row[0]+' · '+floor+'F 楼梯、走廊与教室';
@@ -6109,7 +6229,7 @@ function buildResidenceFronts(){
   finishBankBatch(m);m.name=row[0]+' · 开敞外廊'
  }
 }
-function pointToDormStair(delta){
+function pointToReturnStair(delta){
  const h=hall;if(h.track||h.floor+delta<1||h.floor+delta>h.row[7])return;
  const s=h.stairs.reduce((a,b)=>Math.hypot(a.x-px,a.y-py)<Math.hypot(b.x-px,b.y-py)?a:b);
  const a=Math.atan2(s.s,s.c);
@@ -6121,7 +6241,9 @@ function buildDormHall(row,floor){
  $('floorUp').textContent='上楼';$('floorDown').textContent='下楼';
  if(diningPlans[row[8]])return buildDining(row,floor);
  const path=site.halls[row[8]].slice(),level=contour(row[1],row[2])+.52+storey*(floor-1);
- if(floor===1){
+ const dorm=row[5]==='学生公寓';
+ // Upper landings reach the same end walls as the entrance level.
+ if(floor===1||dorm){
   const [a,b]=site.doors[row[8]];
   path.unshift(a.slice(0,2));path.push(b.slice(0,2))
  }
@@ -6143,7 +6265,8 @@ function buildDormHall(row,floor){
   }
  }
  const outline=edges[1].concat(edges[0].reverse());
- const dorm=row[5]==='学生公寓',stairs=stairSites(outline,path.length,floor);
+ const stairs=stairSites(outline,path.length,dorm?1:floor);
+ const tube=railBatch(480+Math.ceil((residences.get(row[8])?.L||0)*9));
  if(dorm){
   $('floorUp').textContent='找上行';$('floorDown').textContent='找下行';
   for(const s of stairs){
@@ -6155,9 +6278,9 @@ function buildDormHall(row,floor){
   for(let j=-2;j<=2;j++)box(0xb4afa7,0,.003,j*.8,q.L,.006,.011);
   const bays=Math.max(3,Math.round(q.L/5));
   for(let i=1;i<bays;i++)box(white,(i/bays-.5)*q.L,3.383,0,.28,.347,3.94);
-  box(trim,0,3.02,1.858,q.L,.042,.043)
+  // The service conduit is split at stair doors with the wall below.
  }
- for(const s of stairs)makeStair(s,level,floor,row[7],origin,box,labelSign);
+ for(const s of stairs)makeStair(s,level,floor,row[7],origin,box,labelSign,tube);
  const shape=new T.Shape(outline.map(([x,y])=>new T.Vector2(x,y)));
  for(const h of [0,3.56]){
   const surf=new T.Mesh(new T.ExtrudeGeometry(shape,{depth:.195,bevelEnabled:false}),new T.MeshStandardMaterial({side:T.DoubleSide,color:h?0xf5f3ea:dorm?0xd5d4ca:0xc8bfae,roughness:h?.8:.26,envMap:study.polished,envMapIntensity:.26}));
@@ -6172,16 +6295,20 @@ function buildDormHall(row,floor){
    const segment=len/2-1.36,a=Math.atan2(y-Y,X-x);
    for(const s of [-1,1]){
     origin(...fromSite((x+X)/2,(y+Y)/2,a,s*(len-segment)/2,0),a,level);
-    gallery(segment,box)
+    gallery(segment,box,tube)
    }
    origin((x+X)/2,(y+Y)/2,a,level);
    box(0x13665c,0,2.99,.24,2.62,.44,.07);labelSign('中门    EXIT',0,2.99,.285,2.27,.285,'#ffffff')
-  }else gallery(len,box);
+  }else gallery(len,box,tube);
   continue
  }
  if(dorm&&floor>1&&(j+1)%path.length===0){
-  for(const y of [.12,.86,1.14])box(trim,0,y,0,len,.061,.083);
-  for(let u=-len/2;u<=len/2;u+=.15)box(trim,u,.59,0,.028,1.1,.032);
+  for(const y of [.13,1.14])tube(0x949fa5,y>1?.039:.024,[-len/2,y,0],[len/2,y,0]);
+  const posts=Math.ceil(len/.145);
+  for(let i=0;i<=posts;i++){
+   const u=len*(i/posts-.5);
+   tube(trim,i%7===0?.026:.013,[u,0,0],[u,1.14,0])
+  }
   box(white,0,3.41,0,len,.31,.34);continue
  }
  const openings=stairs.filter(s=>s.j===j);
@@ -6193,6 +6320,7 @@ function buildDormHall(row,floor){
   const len=hi-lo;if(len<.025)continue;
   const a=lo/length,q=hi/length;
   origin(mix(x,X,(a+q)/2),mix(y,Y,(a+q)/2),Math.atan2(y-Y,X-x),level);
+  if(dorm&&j<path.length-1)box(trim,0,3.02,.11,len,.042,.043);
   if(gap89(row,floor,mix(x,X,a),mix(y,Y,a),mix(x,X,q),mix(y,Y,q),b))continue;
   if(floor===1&&(j+1)%path.length===0){
    for(const s of [-1,1])box(white,s*1.63,1.4,0,.67,2.8,.22);
@@ -6246,15 +6374,13 @@ function buildDormHall(row,floor){
  }
  panes.userData.hallGlass=true;
  finishBankBatch(b);finishBankBatch(panes);
+ tube.finish();
  lobbyBatch.visible=false;hall={row,path,level,floor,stairs,dorm,meshes:scene.children.slice(start)};
  if(dorm){
-  // The exterior contains closed glass panes across the gallery. Suppress only
-  // this building's outer shell for the interior view; keep neighboring buildings.
+  // openResidences already cut back the facade. Keep the rear wall and
+  // balcony supports, replacing just the low-detail gallery inside.
   const m=residences.get(row[8]).front;
   hall.shells=[[m,m.layers.mask]];m.layers.disable(0);
-  world.traverse(o=>{if(o.isMesh&&o.name===row[0]){
-   hall.shells.push([o,o.layers.mask]);o.layers.disable(0)
-  }})
  }
  place=row[0]+' · '+floor+'楼走廊';
  $('currentFloor').textContent=floor+' 层';
@@ -6262,7 +6388,7 @@ function buildDormHall(row,floor){
  $('storeys').hidden=false
 }
 function changeFloor(delta){
- if(hall?.dorm)return pointToDormStair(delta);
+ if(hall?.stairs?.length)return pointToReturnStair(delta);
  if(hall?.stair){if(resting)toggleRest();return pointToStair(delta)}
  if(!hall)return;
  if(hall.dining&&resting)toggleRest();
@@ -6667,7 +6793,9 @@ function students89(dt){
  }
 }
 function cameraSpace89(x,y){
+ if(pastDormEnd(x,y,.14))return false;
  if(hall.stair){const ok=storeySpace(hall,x,y,true);if(ok!==undefined)return ok}
+ if(hall.classroom){const ok=classroomSpace(hall,x,y,true);if(ok!==undefined)return ok}
  const step=canStep(hall,x,y,true);if(step!==undefined)return step;
  if(hallDistance(x,y,hall.path)<=1.52)return true;
  if(hall.floor!==1)return false;
@@ -10493,6 +10621,7 @@ function tick(){paceWalk(performance.now());if(!driving&&!elevated76()){chatFram
   if(gear.roof){landTop76(px,py);if(gear.flight)break;continue}
   throughDoor(px,py);if(hall?.stair)advanceStair();
   if(hall?.stairs)ground=stepFloor(hall,px,py,delta=>{
+   if(hall.levels){showStorey(hall.floor+delta);hall.walkers?.clear();return}
    const {row,back,floor}=hall;
    clearHall();buildHall(row,floor+delta);hall.back=back
   });

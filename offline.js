@@ -14,7 +14,7 @@ window.prepareCampusFiles=async function(list){
   "gpu.js": "3fb38d4faa56a1a2034ac50a9d3a9d6417f146bd78f22817289b7b7e088f39d3",
   "camera.js": "884d473f59b21568b7a85b97c57e284b32463875be30ae887803be9628b003f1",
   "selfie.js": "76763d0b816edadfa3f148cbbc43ba2779502bbda5b7f6f3cdbe1687e546e031",
-  "roam.js": "824560b52c95c183eab69c17e91a15fab5e64d9a6f12cb02e79b44da76b93259",
+  "roam.js": "a7cf4f9c4aa198c63adae978684ff9c46156bf10c735fe58d55fe0aab9c1bb51",
   "armory.js": "28ebce492a6f206e10ae23b34a4cac7f6a8053eb1fe6560e660a71ae434695a5",
   "particles.js": "758c7bbf135b4bd80edc529072fc678e00a68c9abd9cdb898badbddaeba1160f",
   "vehicleDamage.js": "7f8d74a8020db5be0eb78de378a5e9fdb3012473114b9b29805da24e538f26fb",
@@ -27,7 +27,7 @@ window.prepareCampusFiles=async function(list){
   "equipment.js": "dd0c793d300e178393cefd577e103a889c61d23026239419f4c4330ee63c0023",
   "effects.js": "abf035f51b2a1ed94df4ae3f6eb5ab062e8de0cb87819ceae04eb84cc28e3723",
   "milkfrog.js": "9253f532e87890b17489c2eb67d498eef92a7b9eca7f5269e925cc54fc766333",
-  "main.js": "498b95df48c6dcecae91de530a243eb2f9763a226df4ff559988f583cdd691a7"
+  "main.js": "ddd2839989d8d8790bb944c111fd91e98b101bc20db488216eb6b5d35b93a946"
 };
  const urls=new Map();
  function get(name){
