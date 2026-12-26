@@ -1,4 +1,4 @@
-import {assetBytes} from './assets.js?v=8c1d4c33c78b';
+import {assetBytes} from './assets.js?v=41268c2444fb';
 import {tileIndex,compactGrass} from './gpu.js?v=3fb38d4faa56';
 import {createCamera} from './camera.js?v=884d473f59b2';
 import {poseHand} from './selfie.js?v=76763d0b816e';
@@ -27,7 +27,7 @@ let partIndex=0,loadSliceEnd=0;
 async function getPart(name,length){
  for(let i=0;i<3;i++){
   try{
-   const bytes=new Uint8Array(await assetBytes('./web/data/'+name,{reload:i>0}));
+   const bytes=new Uint8Array(await assetBytes('./web/data/'+name,{reload:i>0,length}));
    if(bytes.length!==length)throw Error('模型文件不完整');
    return bytes;
   }catch(e){

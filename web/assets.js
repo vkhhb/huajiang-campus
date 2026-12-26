@@ -45,19 +45,61 @@ async function boundedCache(job){
 }
 const storage=boundedCache(openCache());
 
-async function download(url,file,signal,reload){
- // Region streaming has its own cancellation and model parts retry in getPart.
- const attempts=signal||file.startsWith('campus-')?1:2;
- for(let i=0;i<attempts;i++){
-  const ctrl=signal?null:new AbortController();
-  const timer=ctrl&&setTimeout(()=>ctrl.abort(),45000);
+// Pin data to a known release. Refresh this revision when publishing new assets.
+// Only verified data is eligible. Scripts, credentials and user state stay out of this path.
+const mirror='https://cdn.jsdelivr.net/gh/vkhhb/huajiang-campus@66bd0deef5ae6eed3b7adc92518e096fb538fab6/';
+const cooldown=[0,0];
+
+async function requestBytes(url,signal,reload,length,firstTry){
+ const ctrl=new AbortController(),abort=()=>ctrl.abort();
+ signal?.throwIfAborted();
+ signal?.addEventListener('abort',abort,{once:true});
+ let timer;
+ function arm(ms){clearTimeout(timer);timer=setTimeout(abort,ms)}
+ try{
+  arm(firstTry?6000:18000);
+  const response=await fetch(url,{signal:ctrl.signal,cache:reload?'reload':'default',credentials:'omit',referrerPolicy:'no-referrer'});
+  if(!response.ok)throw Error('HTTP '+response.status);
+  arm(firstTry?10000:45000);
+  if(!length||!response.body)return await response.arrayBuffer();
+  // Check for a stalled transfer, not a slow connection still making progress.
+  const reader=response.body.getReader(),out=new Uint8Array(length);
+  let at=0,last=performance.now();
+  for(;;){
+   const {done,value}=await reader.read();
+   if(done)break;
+   out.set(value,at);at+=value.byteLength;
+   const now=performance.now();
+   if(now-last>=1000){arm(firstTry?10000:45000);last=now}
+  }
+  if(at!==length)throw Error('模型文件不完整');
+  return out.buffer
+ }catch(error){ctrl.abort();throw error}
+ finally{clearTimeout(timer);signal?.removeEventListener('abort',abort)}
+}
+
+async function download(url,file,version,signal,reload,length){
+ const path=/\/web\/(?:textures|data)\/[\w.-]+$/.exec(url.pathname)?.[0];
+ const routed=!!(version&&globalThis.crypto?.subtle&&path&&location.hostname==='vkhhb.github.io'&&url.origin===location.origin);
+ // Send the large campus parts to the CDN and small requests to Pages.
+ // If one route fails, use the other first for the next ten minutes on this page.
+ const preferred=Number(file.startsWith('campus-'));
+ const first=routed&&cooldown[preferred]>performance.now()&&cooldown[1-preferred]<cooldown[preferred]
+  ?1-preferred:preferred;
+ const order=routed?[first,1-first]:signal||length?[0]:[0,0];
+ for(let i=0;i<order.length;i++){
+  const route=order[i];
   try{
-   const response=await fetch(url,{signal:signal||ctrl.signal,cache:reload||i?'reload':'default'});
-   if(!response.ok)throw Error(file+' HTTP '+response.status);
-   return await response.arrayBuffer()
-  }catch(e){
-   if(i+1===attempts)throw e
-  }finally{if(timer)clearTimeout(timer)}
+   const target=route?mirror+path.slice(1):url;
+   const bytes=await requestBytes(target,signal,reload||i>0,length,routed&&i===0);
+   if(version&&globalThis.crypto?.subtle&&!await valid(bytes,version))throw Error('文件校验失败 '+file);
+   cooldown[route]=0;
+   return bytes
+  }catch(error){
+   signal?.throwIfAborted();
+   if(routed)cooldown[route]=performance.now()+600000;
+   if(i===order.length-1)throw error
+  }
  }
 }
 
@@ -67,7 +109,7 @@ async function valid(bytes,version){
  return id===version
 }
 
-export async function assetBytes(path,{signal,reload=false}={}){
+export async function assetBytes(path,{signal,reload=false,length=0}={}){
  const url=new URL(path,document.baseURI);
  const file=url.pathname.split('/').pop();
  const version=versions[file]||/-(\w{16})\.bin$/.exec(file)?.[1];
@@ -80,13 +122,8 @@ export async function assetBytes(path,{signal,reload=false}={}){
    reload=true
   }
  }
- const bytes=await download(url,file,signal,reload);
- if(cache){
-  if(!await valid(bytes,version)){
-   if(!reload)return assetBytes(path,{signal,reload:true});
-   throw Error('文件校验失败 '+file)
-  }
-  cache.put(url,new Response(bytes)).catch(()=>{})
- }
+ const bytes=await download(url,file,version,signal,reload,length);
+ // One key per asset regardless of which route supplied it.
+ if(cache)cache.put(url,new Response(bytes)).catch(()=>{});
  return bytes
 }
