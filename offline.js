@@ -10,12 +10,12 @@ window.prepareCampusFiles=async function(list){
  const versions={
   "vendor/three.js": "04657cb5d0a313ebe8931498544b9ad16e1b6f6a6e4db371aa3d9b56af2bf37a",
   "vendor/OrbitControls.js": "b4621fee9358d0f18735289072b6bbb2eb995bfbd67dee99bd0059249f26c862",
-  "assets.js": "05dc14ee59bea2e91054504f791e4f887ffeceeda4f4bfa4959fec1e980b993b",
+  "assets.js": "8c1d4c33c78b47c5ad8835eec810a81efc270930b0e7ec2022cdb5a8994acc37",
   "gpu.js": "3fb38d4faa56a1a2034ac50a9d3a9d6417f146bd78f22817289b7b7e088f39d3",
   "camera.js": "884d473f59b21568b7a85b97c57e284b32463875be30ae887803be9628b003f1",
   "selfie.js": "76763d0b816edadfa3f148cbbc43ba2779502bbda5b7f6f3cdbe1687e546e031",
   "milkfrog.js": "1e3a6720ca84e4674e60734861ab6183b6fd12f5f78cddc301c6720359367a4f",
-  "main.js": "9beed2f759fada21139addfa111f2e024311bd0826fc01291f2c3097f757f382"
+  "main.js": "eea2874a75c77a9628563d9a6bf761d4f8cbae60d410edf5c0a470b45da07602"
 };
  const urls=new Map();
  function get(name){

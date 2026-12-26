@@ -129,13 +129,34 @@
  function loadCampus(){
 
   if(loaded)return;loaded=true;
-  const script=document.createElement('script');script.type='module';script.src=offlineURL||'./web/main.js?v=9beed2f759fa';script.dataset.campus='1';
-  function failed(){
-   const msg=offline?'离线加载失败，请完整解压文件并使用支持 WebGL 2 的浏览器。':'加载未完成，请检查网络及 WebGL 2 支持，刷新后重试。';
-   init.textContent=msg;
-   const loading=document.getElementById('loading');
-   if(loading)loading.textContent=msg;
+  const script=document.createElement('script');script.type='module';script.src=offlineURL||'./web/main.js?v=eea2874a75c7';script.dataset.campus='1';
+  const loading=document.getElementById('loading');
+  let watchdog,failedOnce=false;
+  function retry(message){
+   if(!loading?.isConnected)return;
+   const button=document.createElement('button');
+   button.type='button';button.textContent='重新加载';
+   button.style.cssText='margin-top:12px;padding:9px 20px;border:0;border-radius:18px;background:white;color:#123f40;cursor:pointer;font:inherit';
+   button.onclick=()=>location.reload();
+   loading.replaceChildren(message,button)
   }
+  function failed(){
+   if(failedOnce)return;
+   failedOnce=true;clearTimeout(watchdog);monitor.disconnect();
+   const msg=offline?'离线加载失败，请完整解压文件并使用支持 WebGL 2 的浏览器。':'加载未完成，请检查网络及 WebGL 2 支持后重试。';
+   init.textContent=msg;retry(msg)
+  }
+  function watch(){
+   clearTimeout(watchdog);
+   watchdog=setTimeout(()=>{
+    monitor.disconnect();
+    retry('此步骤耗时较长，可继续等待或重新加载。');
+    monitor.observe(loading,{childList:true})
+   },30000)
+  }
+  const monitor=new MutationObserver(watch);
+  monitor.observe(loading,{childList:true});watch();
+  window.addEventListener('campus-ready',()=>{clearTimeout(watchdog);monitor.disconnect()},{once:true});
   script.onerror=failed;
   window.addEventListener('campus-load-error',failed);
   document.body.append(script)

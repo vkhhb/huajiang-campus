@@ -36,7 +36,30 @@ async function openCache(){
   .map(key=>caches.delete(key)))).catch(()=>{});
  return cache
 }
-const storage=openCache().catch(()=>null);
+// Cache storage is optional. A blocked disk lookup must not hold up startup.
+async function boundedCache(job){
+ let timer;
+ try{
+  return await Promise.race([job,new Promise(done=>{timer=setTimeout(()=>done(null),2500)})])
+ }catch{return null}finally{clearTimeout(timer)}
+}
+const storage=boundedCache(openCache());
+
+async function download(url,file,signal,reload){
+ // Region streaming has its own cancellation and model parts retry in getPart.
+ const attempts=signal||file.startsWith('campus-')?1:2;
+ for(let i=0;i<attempts;i++){
+  const ctrl=signal?null:new AbortController();
+  const timer=ctrl&&setTimeout(()=>ctrl.abort(),45000);
+  try{
+   const response=await fetch(url,{signal:signal||ctrl.signal,cache:reload||i?'reload':'default'});
+   if(!response.ok)throw Error(file+' HTTP '+response.status);
+   return await response.arrayBuffer()
+  }catch(e){
+   if(i+1===attempts)throw e
+  }finally{if(timer)clearTimeout(timer)}
+ }
+}
 
 async function valid(bytes,version){
  const hash=await crypto.subtle.digest('SHA-256',bytes);
@@ -51,20 +74,18 @@ export async function assetBytes(path,{signal,reload=false}={}){
  if(versions[file])url.searchParams.set('v',version);
  const cache=version&&await storage;
  if(cache&&!reload){
-  try{
-   const hit=await cache.match(url);
-   if(hit){
-    const bytes=await hit.arrayBuffer();
-    if(await valid(bytes,version))return bytes;
-    await cache.delete(url);
-    reload=true
-   }
-  }catch{/* Storage may be unavailable in private browsing. */}
+  const hit=await boundedCache(cache.match(url).then(r=>r?.arrayBuffer()));
+  if(hit){
+   if(await valid(hit,version))return hit;
+   reload=true
+  }
  }
- const response=await fetch(url,{signal,cache:reload?'reload':'default'});
- if(!response.ok)throw Error(file+' HTTP '+response.status);
- const bytes=await response.arrayBuffer();
- if(cache&&await valid(bytes,version)){
+ const bytes=await download(url,file,signal,reload);
+ if(cache){
+  if(!await valid(bytes,version)){
+   if(!reload)return assetBytes(path,{signal,reload:true});
+   throw Error('文件校验失败 '+file)
+  }
   cache.put(url,new Response(bytes)).catch(()=>{})
  }
  return bytes

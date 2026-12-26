@@ -1,4 +1,4 @@
-import {assetBytes} from './assets.js?v=05dc14ee59be';
+import {assetBytes} from './assets.js?v=8c1d4c33c78b';
 import {tileIndex,compactGrass} from './gpu.js?v=3fb38d4faa56';
 import {createCamera} from './camera.js?v=884d473f59b2';
 import {poseHand} from './selfie.js?v=76763d0b816e';
@@ -23,7 +23,7 @@ const meadow99=loadTexture('./web/textures/meadow99.webp').catch(err=>{
 const frontages99=getFile('./web/data/frontages99.json').catch(e=>{console.warn(e);return []});
 const lanes30Promise=getFile('./web/data/lanes30.json').catch(e=>{console.warn(e);return [[],[]]});
 const modelParts=[["campus-e0b2b92152487f87.bin", 12582912], ["campus-7eae46eb5ab8bbf6.bin", 12582912], ["campus-1f70336c55bdf724.bin", 12582912], ["campus-eb1476eb8ca37563.bin", 9120391]];
-let partIndex=0;
+let partIndex=0,loadSliceEnd=0;
 async function getPart(name,length){
  for(let i=0;i<3;i++){
   try{
@@ -249,10 +249,27 @@ function resizeSign87(image,limit){
  ctx.drawImage(image,0,0,c.width,c.height);
  return c
 }
+// Old landscape panels overlap the continuous hillside on both lake banks.
+// Discard only their turf faces before building either the render or contact index.
+function duplicateTurfArea(x,y){
+ return x>=388&&x<=463&&y>=264&&y<=369||x>=335&&x<=412&&y>=375&&y<=450||
+  x>=372&&x<=461&&y>=52&&y<=100
+}
+function trimDuplicateTurf(g){
+ const p=g.attributes.position,c=g.attributes.color,idx=g.index.array;
+ const inside=i=>duplicateTurfArea(p.getX(i),-p.getZ(i));
+ const keep=new idx.constructor(idx.length);let at=0;
+ for(let i=0;i<idx.length;i+=3){
+  const a=idx[i],b=idx[i+1],d=idx[i+2];
+  if(c.array[a*c.itemSize]===48&&inside(a)&&inside(b)&&inside(d))continue;
+  keep[at++]=a;keep[at++]=b;keep[at++]=d
+ }
+ if(at<idx.length)g.setIndex(new T.BufferAttribute(keep.slice(0,at),1))
+}
 async function decode(region){
  let slice=performance.now();
  const archive=region?null:await campusBytes;
- if(!region)campusBytes=null;
+ if(!region){campusBytes=null;await loadingPhase('正在展开校园模型…')}
  const len=region?new DataView(region).getUint32(12,true):0;
  const g=archive?archive.g:JSON.parse(new TextDecoder().decode(new Uint8Array(region,20,len)));
  function dataView(v,C=Uint8Array){
@@ -292,7 +309,8 @@ async function decode(region){
  let extra;
  function arr(i){return extra?.get(i)??rawArray(i)}
  if(!region){
-  alignGate33(g,rawArray);extra=southStreetTrees(g,rawArray);rootReport=seatTrees(g,arr);
+  alignGate33(g,rawArray);extra=southStreetTrees(g,rawArray);await yieldLoad();
+  rootReport=seatTrees(g,arr);await yieldLoad();
   lakeStreetTrees(g,arr,extra);plantCanteen56(g,arr,extra);shapeBauhinia(g,arr);climate.frame29=willowFrame29(g,arr)
  }
  for(let n of g.nodes){
@@ -315,7 +333,8 @@ async function decode(region){
   b.setIndex(new T.BufferAttribute(all,1));b.setAttribute('finishRM',new T.BufferAttribute(rm,2,true));// Flat-shaded PBR derives face normals from screen-space derivatives.
   if(/^紫荆 · 渐细枝干/.test(n.name))pruneAvenue72(b);
   trimCanteen56(n.name,b);
-  if(a.TEXCOORD_0!==undefined||/花江与湖泊|图书馆|行道树|紫荆/.test(n.name))b.computeVertexNormals();
+  if(!region&&n.name==='校内景观')trimDuplicateTurf(b);
+  if(a.TEXCOORD_0!==undefined||/花江与湖泊|图书馆|行道树|紫荆/.test(n.name))await loadNormals(b);
   if(/^十一教 · [AC]翼[横短弧]廊 1层$/.test(n.name)){
    // First-storey parapet, rails and balusters. Keep the slab and full-height columns.
    const y=b.attributes.position.array,keep=[];
@@ -1816,12 +1835,13 @@ function reuseMirror(cache,delay){
 const walkChunks=[],walkLeaves=[],walkDecor=[];
 // Build the roaming indices once, after roads, lawns and river paths have
 // their final vertex buffers. Earlier chunks retained the old ground level.
-function prepareWalkTiles72(){
+async function prepareWalkTiles72(){
  // Each chunk draws a range of the shared index buffer with its own bounds.
  const tiles=[objects['沿街楼宇 · 窗台与窗格'],objects['行道树 · 湖岸 · 山林'],objects['道路与人行道'],objects['山体与校园绿地'],objects['校内景观'],
   ...([...plants.children,...world.children]).filter(o=>o.isMesh&&!o.isInstancedMesh&&/场景细节[.](041|042|177|178|303|571)|街道 · 白色弯臂|行道树 · 湖岸|紫荆 · 花梗|环湖步道|车道标线|人行道与路缘石|亲水步道|校区围墙|排水沟|道路标线/.test(o.name))];
  for(const mesh of new Set(tiles)){
   if(!mesh?.geometry?.index)continue;
+  if(performance.now()>loadSliceEnd)await yieldLoad();
   const parts=tileIndex(mesh);
   if(!parts.length)continue;
   const limit=mesh.name.includes("花梗")?62:mesh===objects['山体与校园绿地']?590:mesh===objects['行道树 · 湖岸 · 山林']?256:/道路与人行道|车道标线|人行道与路缘石/.test(mesh.name)?305:185;
@@ -2619,8 +2639,9 @@ function syncLOD(){
 
 // Drop subpixel trim on distant, static facades without changing collision meshes.
 const distantTrim=[];
-function setupTrim(){
+async function setupTrim(){
  for(const o of world.children){
+  if(performance.now()>loadSliceEnd)await yieldLoad();
   // The forecourt is recut after terrain grading. Never switch it back to an uncut index.
   if(!o.isMesh||o.children.length||o.isInstancedMesh||o.material.map||o.name==='怡园 · 通道与前庭')continue;
   const g=o.geometry,ix=g.index?.array;
@@ -2851,7 +2872,7 @@ function applySnow(){
 // Keep the textured surface as the top. Tile the sides and underside to avoid
 // sending the entire campus to the GPU when the player sees one street.
 const physicalVolumes={roads:[],sideTriangles:0,bottomTriangles:0,buildings:0,buildingMinDepth:Infinity};
-function buildVolumes(){
+async function buildVolumes(){
  const targets=[];
  world.updateMatrixWorld(true);
  world.traverse(o=>{
@@ -2864,20 +2885,32 @@ function buildVolumes(){
   const yard=o===objects['校内景观'],fill=yard||o===objects['道路与人行道']||o===objects['道路两侧 · 人行道与路缘石'];
   // Extend the foundation at raised pavement edges. Keep the designed
   // clearance of the bridges and waterfront decks.
-  const footing=new Map();
+  const footing=fill?new Float64Array(p.count).fill(NaN):null;
   function base(id,x,h,z){
    const bottom=h-depth;
    if(!fill)return bottom;
-   if(footing.has(id))return footing.get(id);
+   if(!Number.isNaN(footing[id]))return footing[id];
    const soil=terrainBase48(x,-z);
    const level=Number.isFinite(soil)&&soil> -4&&h-soil<4&&h-soil>depth&&deckHeight(x,-z)===undefined?soil-.08:bottom;
-   footing.set(id,level);
+   footing[id]=level;
    return level
   }
   const ids=new Uint32Array(p.count),wp=new Float64Array(p.count*3),weld=new Map(),verts=[];
+  // Discarded grading vertices and lawn faces never contribute a pavement wall.
+  const used=index&&new Uint8Array(p.count);
+  if(index)for(let j=0;j<total;j+=3){
+   if(!(j&16383)&&performance.now()>loadSliceEnd)await yieldLoad();
+   if(yard&&![128,173].includes(g.attributes.color.array[index[j]*g.attributes.color.itemSize]))continue;
+   used[index[j]]=used[index[j+1]]=used[index[j+2]]=1
+  }
   for(let i=0;i<p.count;i++){
+   if(!(i&1023)&&performance.now()>loadSliceEnd)await yieldLoad();
+   if(used&&!used[i])continue;
    v.fromBufferAttribute(p,i).applyMatrix4(o.matrixWorld);wp[i*3]=v.x;wp[i*3+1]=v.y;wp[i*3+2]=v.z;
-   const key=Math.round(v.x*1000)+','+Math.round(v.y*1000)+','+Math.round(v.z*1000);
+   const x=Math.round(v.x*1000),y=Math.round(v.y*1000),z=Math.round(v.z*1000);
+   // A safe integer for campus coordinates. Keep the full tuple outside this range.
+   const key=Math.abs(x)<1048576&&Math.abs(z)<1048576&&Math.abs(y)<2048
+    ?(x*2097152+z)*4096+y:x+','+y+','+z;
    let id=weld.get(key);if(id===undefined){id=verts.length/3;weld.set(key,id);verts.push(v.x,v.y,v.z)}ids[i]=id
   }
   const edges=new Map(),at=k=>index?index[k]:k;
@@ -2898,8 +2931,10 @@ function buildVolumes(){
    drops.set(top,Math.min(drops.get(top)??Infinity,A,B));
    walls.add(Math.min(top,c)*p.count+Math.max(top,c))
   }
+  weld.clear();
   let triangles=0;
   for(let k=0;k<total;k+=3){
+   if(!(k&1023)&&performance.now()>loadSliceEnd)await yieldLoad();
    const ia=at(k),ib=at(k+1),ic=at(k+2);
    if(yard&&![128,173].includes(g.attributes.color.array[ia*g.attributes.color.itemSize]))continue;
    const ax=wp[ia*3],ay=wp[ia*3+1],az=wp[ia*3+2];
@@ -2922,8 +2957,9 @@ function buildVolumes(){
    bottomIndex87(bottom,b,src,verts,base);
    baseCount++
   }
-  let boundaryEdges=0,reused=0;
+  let boundaryEdges=0,reused=0,visited=0;
   for(const {a,b,n} of edges.values()){
+   if(!(visited++&2047)&&performance.now()>loadSliceEnd)await yieldLoad();
    if(n!==1)continue;
    boundaryEdges++;
    const ax=verts[a*3],ay=verts[a*3+1],az=verts[a*3+2];
@@ -3003,7 +3039,7 @@ function fineBlossoms(b){
  b.computeVertexNormals()
 }
 
-function finishPBR(){setupTrim();tileWalkways();
+async function finishPBR(){await setupTrim();await yieldLoad();tileWalkways();
  scene.environment=study.polished;scene.environmentIntensity=.13;
  finishMaterials87(scene)
 }
@@ -4064,12 +4100,14 @@ async function initStudy(){
   study.materials.push({o,orig,fresh});o.material=fresh
  }
 
+ await loadingPhase('正在布置湖面与交通…');
  trimPath31();setupLake();traffic();campusSurfaces();
  life.wood=batch(new T.CylinderGeometry(.54,1,1,6),16500);
  life.wood.castShadow=false;
- setupBanks();study.plantAfterGrade=setupLawns(await meadow99);finishCampus();
- await loadingPhase('正在连接道路与人行道…');
- await loadingPhase('正在检查通行区域…');initContact();prepareWalkDetail();
+ await loadingPhase('正在建立草地高度索引…');
+ setupBanks();study.plantAfterGrade=setupLawns(await meadow99);
+ await loadingPhase('正在处理建筑光照…');await finishCampus();
+ await loadingPhase('正在检查通行区域…');initContact();await yieldLoad();prepareWalkDetail();
  $('compare').onclick=()=>{
   study.enabled=!study.enabled;
   for(const {o,orig,fresh} of study.materials)o.material=study.enabled?fresh:orig;
@@ -4226,15 +4264,41 @@ function scanned(m,mode='wall'){
  }
  m.needsUpdate=true;return m
 }
-function finishCampus(){
+// Same area-weighted normals as BufferGeometry for plain indexed positions.
+// Work directly on contiguous buffers and yield between large batches.
+async function loadNormals(g){
+ const attr=g.attributes.position;
+ if(!g.index||attr.itemSize!==3||attr.isInterleavedBufferAttribute||attr.normalized){
+  g.computeVertexNormals();return
+ }
+ const p=attr.array,ix=g.index.array,n=new Float32Array(p.length);
+ for(let i=0;i<ix.length;i+=3){
+  if(!(i&16383)&&performance.now()>loadSliceEnd)await yieldLoad();
+  const a=3*ix[i],b=3*ix[i+1],c=3*ix[i+2];
+  const u=p[a]-p[b],v=p[a+1]-p[b+1],w=p[a+2]-p[b+2];
+  const r=p[c]-p[b],s=p[c+1]-p[b+1],t=p[c+2]-p[b+2];
+  const x=s*w-t*v,y=t*u-r*w,z=r*v-s*u;
+  n[a]+=x;n[a+1]+=y;n[a+2]+=z;
+  n[b]+=x;n[b+1]+=y;n[b+2]+=z;
+  n[c]+=x;n[c+1]+=y;n[c+2]+=z
+ }
+ for(let i=0;i<n.length;i+=3){
+  if(!(i&32767)&&performance.now()>loadSliceEnd)await yieldLoad();
+  const x=n[i],y=n[i+1],z=n[i+2],d=x*x+y*y+z*z;
+  if(!d)continue;
+  const inv=1/Math.sqrt(d);n[i]=x*inv;n[i+1]=y*inv;n[i+2]=z*inv
+ }
+ g.setAttribute('normal',new T.BufferAttribute(n,3))
+}
+async function finishCampus(){
  // Cast from back faces of the opaque shells. Even flat-shaded materials
  // need real vertex normals when the sun offsets shadow receivers.
- const finishes=new Set(),buildings=new Set(clickable);
+ const finishes=new Set(),buildings=new Set(clickable),pending=new Set();
  const extras=/后街上层|水泥明渠|沿街楼宇|岗亭|门卫|凉亭|主席台|大门|车棚|看台|门楼|外墙|楼体|建筑主体|值班楼| · 立面|门厅阴影墙面|窗下墙|入口与幕墙|商业街附楼|二层外廊/;
  function apply(o,m,mode){
   if(!m?.isMeshStandardMaterial||m.map||finishes.has(m))return;
   finishes.add(m);
-  if(!o.geometry.attributes.normal)o.geometry.computeVertexNormals();
+  if(!o.geometry.attributes.normal)pending.add(o.geometry);
   m.shadowSide=T.BackSide;
   if(!m.customProgramCacheKey().includes('-scan-'))scanned(m,mode);
  }
@@ -4246,6 +4310,7 @@ function finishCampus(){
  }
  // Basic lighting restores the original material without the pane shader.
  for(const {o,orig} of study.materials)if(buildings.has(o)||o.geometry.attributes.paneID)apply(o,orig,'wall');
+ for(const g of pending)await loadNormals(g);
 
 }
 
@@ -7274,12 +7339,13 @@ function softenFlakes101(material,falling=false){
 }
 // Old ground petals were baked into the asphalt. Rebuild a single spring
 // mesh on the walking surface by the tree pits, after grading and curb work.
-function plantLitter102(){
+async function plantLitter102(){
  const xyz=[],rgb=[],ix=[];
  const palette=[0xde779f,0xffc3dc,0xea94bc,0xb85576].map(n=>new T.Color(n));
  let seed=452391;
  const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
  for(const tree of flowerCrownCenters){
+  if(performance.now()>loadSliceEnd)await yieldLoad();
   for(let j=0;j<44;j++){
    const a=6.283*random(),r=.53+1.17*random();
    const x=tree.x+r*Math.cos(a),z=tree.z+r*Math.sin(a);
@@ -9992,6 +10058,12 @@ function query(){let q=$('find').value.trim().toLowerCase();$('res').innerHTML='
  if(['操场','操场主席台','体育场','运动场'].includes(q))alias='主席台';
  const match=db.filter(d=>name33(d).toLowerCase().includes(q)||d[0].toLowerCase().includes(q)||d[0].includes(alias)||d[0].includes(q.replace(/^(\d+)$/,'$1号学生公寓'))).slice(0,35);
  for(let d of match)btn(name33(d),()=>go(d[0]),$('res'));if(!match.length)$('res').innerText='没有找到该名称'}
+// Yield to rendering and input while assembling the campus on the main thread.
+async function yieldLoad(){
+ // A chain of high-priority scheduler.yield continuations can starve timers.
+ await new Promise(resolve=>setTimeout(resolve,0));
+ loadSliceEnd=performance.now()+14
+}
 async function loadingPhase(text){
  $('loading').textContent=text;
  await new Promise(ok=>setTimeout(ok,16))
@@ -10015,7 +10087,8 @@ async function start(){
  makeAvatar();characterCards();
  addEventListener('huajiang:profile',e=>applyAvatarProfile(e.detail||readProfile()));
  const finishes=loadFinishes();await new Promise(ok=>setTimeout(ok,60));world=await decode();
- cut89(world);rebuildStreets33();world.traverse(o=>{o.updateMatrix();o.matrixAutoUpdate=false});await loadingPhase('正在布置校园道路和植被…');scene.add(world,plants);objects['行道树 · 湖岸 · 山林']=plants;landscape();
+ await loadingPhase('正在整理校园模型…');cut89(world);
+ await loadingPhase('正在连接街道与水渠…');await rebuildStreets33();world.traverse(o=>{o.updateMatrix();o.matrixAutoUpdate=false});await loadingPhase('正在布置校园道路和植被…');scene.add(world,plants);objects['行道树 · 湖岸 · 山林']=plants;landscape();
  setupPlay();
  const quick=['全校','十一教俯视','图书馆','紫荆路','中央食堂','北门后街','南门'];
  for(const n of quick)btn(n,()=>go(n),$('nav'));
@@ -10047,13 +10120,14 @@ async function start(){
  window.navigateTo=go;window.renderCheck=()=>({rootReport,models:world.children.length,playing,draws:r.info.render.calls,triangles:r.info.render.triangles,active});
  await finishes;await loadingPhase('正在准备校园光影…');await initStudy();
  build89();
- await loadingPhase('正在准备建筑材质…');finishPBR();go('十一教俯视',true);$('detail').hidden=true;
+ await loadingPhase('正在准备建筑材质…');await finishPBR();go('十一教俯视',true);$('detail').hidden=true;
  await loadingPhase('正在准备航拍和漫游画面…');
  await e25EnableVisuals();
  if(!$('profileSetup').hidden){
+  $('loading').textContent='校园已就绪，请确认角色进入';
   await new Promise(ok=>addEventListener('huajiang:profile',ok,{once:true}))
  }
- window.__campusReady=true;window.dispatchEvent(new Event('campus-ready'));frame();$('loading').remove()
+ frame();$('loading').remove();window.__campusReady=true;window.dispatchEvent(new Event('campus-ready'))
 }
 // 场地坐标、球门和网高直接来自渲染模型。一个活动球，独立于车辆和地图的输入状态。
 const play32={fields:[],balls:{},court:null,ball:null,scores:{basket:0,soccer:0,volley:0},
@@ -10544,7 +10618,7 @@ function resetSchoolSteps69(){
  window.entranceReport69={removed:(idx.length-count)/3,treads:k};
 }
 
-start().catch(e=>{console.error(e);$('loading').textContent='无法加载模型，请使用支持 WebGL 2 的新版 Edge 或 Chrome 浏览器。'+e.message})
+start().catch(e=>{console.error(e);window.dispatchEvent(new Event('campus-load-error'))})
 
 
 // Runtime enhancement layer: stronger PBR contrast, tree shadows, realistic
@@ -10906,7 +10980,7 @@ function lakePadHeight(x,y,h){
  }
  return h
 }
-function e25LowerXiangsiRoad(){
+async function e25LowerXiangsiRoad(){
  const ring=world.getObjectByName('环湖步道 12'),road=world.getObjectByName('道路与人行道'),hill=objects['山体与校园绿地'];if(!ring?.geometry||!road?.geometry||!hill?.geometry)return;
  e25XiangsiRoad.regularRoadVerticesPreserved=road?.geometry?.attributes?.position?.count||0;
  function roadFace(height,ax,ay,az,bx,by,bz,cx,cy,cz,category='xiangsi',d0,d1,d2){
@@ -10928,7 +11002,7 @@ function e25LowerXiangsiRoad(){
  // 草地网格参与实际碰撞：记录每块已改形的朝上三角面及新高度，避免人物仍按
  // 旧栅格站在原地面而悬空，也让草叶、碰撞面与可见地表使用同一份高度。
  if(hi)for(let k=0;k<hi.length;k+=3){const a=hi[k],b=hi[k+1],c=hi[k+2];if(!(hc[a]||hc[b]||hc[c]))continue;const ax=hp.getX(a),az=hp.getZ(a),bx=hp.getX(b),bz=hp.getZ(b),cx=hp.getX(c),cz=hp.getZ(c),u=bx-ax,v=-bz+az,s2=cx-ax,t=-cz+az,det=u*t-v*s2;if(det<=.00001)continue;const ya=hp.getY(a),dyb=hp.getY(b)-ya,dyc=hp.getY(c)-ya,gx=(dyb*t-v*dyc)/det,gy=(u*dyc-dyb*s2)/det,grad=Math.hypot(gx,gy);if(grad>.26)e25XiangsiGrade.terrainGradOver26++;if(grad>.4)e25XiangsiGrade.terrainGradOver40++;if(grad>e25XiangsiGrade.maxTerrainGradient){e25XiangsiGrade.maxTerrainGradient=grad;e25XiangsiGrade.maxTerrainGradientAt=[+(ax+bx+cx)/3,+(-az-bz-cz)/3]}const d0=(hc[a]?hillOldY[a]:hp.getY(a))-hp.getY(a),d1=(hc[b]?hillOldY[b]:hp.getY(b))-hp.getY(b),d2=(hc[c]?hillOldY[c]:hp.getY(c))-hp.getY(c);roadFace(0,ax,ya,az,bx,hp.getY(b),bz,cx,hp.getY(c),cz,'grade',d0,d1,d2);e25XiangsiGrade.terrainTriangles++}
- hp.needsUpdate=true;hill.geometry.computeVertexNormals();hill.geometry.computeBoundingBox();hill.geometry.computeBoundingSphere();e25XiangsiGrade.terrainBounds=[minX,maxX,minY,maxY];
+ hp.needsUpdate=true;await yieldLoad();e25XiangsiGrade.terrainBounds=[minX,maxX,minY,maxY];
  // 路面第二次定高：以原地表下沉量为共同基准，再沿缓坡权重靠近平台。
  // w=0 的普通/外圈道路精确跟随新地表，w=1 的临湖主段仍为 -1.10 m；
  // 过渡段在“贴地原路”和“平台”之间连续插值，不再靠旧路基悬空。
@@ -10953,7 +11027,7 @@ function e25LowerXiangsiRoad(){
   roadFace(0,p.getX(a),p.getY(a),p.getZ(a),p.getX(b),p.getY(b),p.getZ(b),p.getX(c),p.getY(c),p.getZ(c),'gradeRoad');
   e25XiangsiGrade.roadTrianglesKept++
  }
- p.needsUpdate=true;g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere();
+ p.needsUpdate=true;await yieldLoad();
  // 贴着实际车道重新放置标线，保留与沥青的净间隔。
  const markings=world.getObjectByName('车道标线与人行横道');
  if(markings){
@@ -11012,7 +11086,9 @@ function e25LowerXiangsiRoad(){
   }
   pad.delta=base-pad.level;
  }
- for(const o of world.children){if(!o.isMesh||o.isInstancedMesh||o===hill||o===road||o===ring||/花江与湖泊|天空|远景/.test(o.name)||!o.geometry)continue;const g0=o.geometry;if(!g0.boundingBox)g0.computeBoundingBox();const b=g0.boundingBox;if(!b)continue;const minXw=b.min.x+o.position.x,maxXw=b.max.x+o.position.x,minZw=b.min.z+o.position.z,maxZw=b.max.z+o.position.z,width=maxXw-minXw,depth=maxZw-minZw,cx=(minXw+maxXw)*.5,cy=-(minZw+maxZw)*.5;if(cx<325||cx>735||cy<-90||cy>535||width>180||depth>180)continue;const pad=lakePads.find(a=>a.match.test(o.name));
+ for(const o of world.children){
+ if(performance.now()>loadSliceEnd)await yieldLoad();
+ if(!o.isMesh||o.isInstancedMesh||o===hill||o===road||o===ring||/花江与湖泊|天空|远景/.test(o.name)||!o.geometry)continue;const g0=o.geometry;if(!g0.boundingBox)g0.computeBoundingBox();const b=g0.boundingBox;if(!b)continue;const minXw=b.min.x+o.position.x,maxXw=b.max.x+o.position.x,minZw=b.min.z+o.position.z,maxZw=b.max.z+o.position.z,width=maxXw-minXw,depth=maxZw-minZw,cx=(minXw+maxXw)*.5,cy=-(minZw+maxZw)*.5;if(cx<325||cx>735||cy<-90||cy>535||width>180||depth>180)continue;const pad=lakePads.find(a=>a.match.test(o.name));
  let delta=pad?pad.delta:e25GroundDeltaAt(cx,cy);
  if(/办公大楼北侧 · 停车/.test(o.name))delta=e25GroundDeltaAt(370.3,18.7);
  if(/横桥/.test(o.name)){
@@ -11780,10 +11856,13 @@ async function e25EnableVisuals(){
  r.toneMapping=T.ACESFilmicToneMapping;r.toneMappingExposure=1.015;
  r.outputColorSpace=T.SRGBColorSpace;
  scene.environmentIntensity=.235;
+ await loadingPhase('正在校准相思湖岸线…');
  e25RaiseXiangsiLibrarySide();
  // 必须在东侧湖内抬升完成后执行：陆地缓坡需读取已经建立的真实岸线半径。
- e25LowerXiangsiRoad();
- riverside43();resetSchoolSteps69();seatRoads48();paintRoads30(await lanes30Promise);
+ await e25LowerXiangsiRoad();
+ await loadingPhase('正在校准道路与草地高度…');
+ riverside43();resetSchoolSteps69();await seatRoads48();
+ await loadingPhase('正在布置路面与树冠…');paintRoads30(await lanes30Promise);
  e25ImproveLakeReflection();
  // The web export stores loose ground petals as individual quads and hexagon fans.
  // Remove the baked layer before tiling. The animated crown meshes stay intact.
@@ -11794,15 +11873,28 @@ async function e25EnableVisuals(){
   if(!ix||ix.length*sides!==g.attributes.position.count*stride||ix.length%stride)continue;
   g.setIndex([])
  }
- plantLitter102();addCrownFlakes98();e25BuildFallingPetals();
+ await plantLitter102();await yieldLoad();addCrownFlakes98();e25BuildFallingPetals();
 
  finishStreets33();
  e25RepairCanteenFront(await frontages99);
  syncTreeContact79();
+ await loadingPhase('正在将植被贴合地面…');
  study.plantAfterGrade();
  study.plantAfterGrade=null;
+ // Re-seat the trees against the final post-grading ground index.
+ for(const {p,parts,matrices} of linked){
+  if(!/阔叶树样株|池杉|苏铁/.test(parts[0]?.name))continue;
+  for(let i=0;i<p.length;i+=3){
+   const x=p[i],y=-p[i+2];
+   if(!duplicateTurfArea(x,y)||p[i+1]<-35)continue;
+   const h=Math.max(site.soil(x,-y)??-Infinity,pathTop102(x,y)??-Infinity);
+   if(Number.isFinite(h)&&p[i+1]>h+.01)p[i+1]=matrices[i/3*16+13]=h-.025
+  }
+ }
  applySnow();
- buildVolumes();
+ await loadingPhase('正在生成路基与路缘…');
+ await buildVolumes();
+ await loadingPhase('正在建立漫游区域…');
  e25BuildCanteenTrees();
  fitCourts30();
  e25InstallSportsVolumes(); installGround33();
@@ -11818,6 +11910,9 @@ async function e25EnableVisuals(){
   // A road-grade adjustment can leave the old collision floor below the
   // visible grass triangles. Keep higher paving, doorsteps and bridge decks.
   const turf=site.soil(x,-y,true);
+  if(duplicateTurfArea(x,y)&&Number.isFinite(turf)&&deckHeight(x,y)===undefined&&thresholdHeight(x,y)===undefined){
+   return Math.max(turf,pathTop102(x,y)??-Infinity)
+  }
   const base=support99(x,y);
   const value=turf>base&&deckHeight(x,y)===undefined&&thresholdHeight(x,y)===undefined?turf:base;
   const cuts=collisionTiles.get(collisionKey(x,y))?.cleared99;
@@ -11830,7 +11925,10 @@ async function e25EnableVisuals(){
   }
   return value
  };
- seatLakeLamps(objects["街道 · 白色弯臂与灯罩"]);prepareWalkTiles72();buildSurfaces76();shoreSetup74();setupSharing();e25ConfigureWideRiders();
+ seatLakeLamps(objects["街道 · 白色弯臂与灯罩"]);await prepareWalkTiles72();
+ await loadingPhase('正在检查步道和湖岸…');buildSurfaces76();await yieldLoad();
+ shoreSetup74();await yieldLoad();setupSharing();e25ConfigureWideRiders();
+ await loadingPhase('正在准备近景植被…');
  // Slab undersides share their vertices and stay in the model.
  let freedBottomBytes=0,freedBottomTriangles=0;
  let leafPointsBefore=0,leafPointsAfter=0,leafTextureBytes=0;
@@ -11865,6 +11963,7 @@ async function e25EnableVisuals(){
  // Slightly reduce lawn-tuft distribution and willow twig density with a
  // stable, spatially uniform hash. The PBR lawn base remains continuous.
  for(const item of linked){
+  if(performance.now()>loadSliceEnd)await yieldLoad();
   const name=item.parts[0]?.name||'';
   // 紫荆花树有独立的花冠、花色和10 cm花形逻辑，明确排除。
   // 其余阔叶树、池杉、垂柳、灌木与苏铁使用同一种“外细内粗”混合几何：
@@ -12041,12 +12140,14 @@ async function e25EnableVisuals(){
  }
  // 所有道路、人行道、广场与铺装必须接收实时树影。
  world.traverse(o=>{if(o.isMesh&&/道路与人行道|人行道|广场|铺装|步道|停车场/.test(o.name)&&!/标线|标牌|文字|侧壁|底面/.test(o.name))o.receiveShadow=true});
- lakeside31();
- campusReceivers28();
+ await loadingPhase('正在布置湖岸光影…');
+ lakeside31();await yieldLoad();
+ campusReceivers28();await yieldLoad();
  avenueLightField28();
  e25ViewDetails.sort((a,b)=>a.maxDistance-b.maxDistance);
  for(const fx of [life.walkFx,life.fx])e25PatchPost(fx);
  // Static normals use normalized 16-bit components. Preserve shared attributes.
+ await loadingPhase('正在准备渲染数据…');
  const packedNormals=new WeakMap();
  world.traverse(o=>{
   const g=o.geometry,n=g?.attributes.normal;
@@ -12066,6 +12167,7 @@ async function e25EnableVisuals(){
  window.__warmReady=false;
  // Compile against the same linear render target used for both camera modes.
  // Compiling against the canvas would leave all the offscreen variants cold.
+ await loadingPhase('正在准备显卡着色器…');
  const prevTarget=r.getRenderTarget();
  try{
   if(!scene.fog)scene.fog=new T.FogExp2(0xc5dae8,.001);
@@ -12075,7 +12177,15 @@ async function e25EnableVisuals(){
   r.setRenderTarget(posts[0].target);
   const ready=r.compileAsync(scene,cam);
   r.setRenderTarget(prevTarget);
-  await Promise.all([ready,...posts.map(fx=>r.compileAsync(fx.post,fx.ortho))]);
+  let limit;
+  try{
+   const shaders=Promise.all([ready,...posts.map(fx=>r.compileAsync(fx.post,fx.ortho))]);
+   // Shader pre-warming is optional. A stalled driver poll must not block entry.
+   await Promise.race([shaders,new Promise((_,fail)=>{
+    limit=setTimeout(()=>fail(Error('着色器预热超时')),20000)
+   })])
+  }finally{clearTimeout(limit)}
+  await loadingPhase('正在绘制校园首屏…');
   // A compile alone does not upload vertex buffers or textures. Prime the
   // opening zoom footprint once, offscreen, without advancing game time.
   const probe=cam.clone(),shadow=r.shadowMap.needsUpdate;
@@ -13535,9 +13645,9 @@ function backShops33(d,sign){
   street33.fixtures.push([x,-5.8,5,1.05])
  }
 }
-function rebuildStreets33(){
+async function rebuildStreets33(){
  const d=parts33(),sign=lettering33();
- campusShops33(d,sign);backShops33(d,sign);buildDrain33();
+ campusShops33(d,sign);backShops33(d,sign);await buildDrain33();
  d.finish('商街 · 骑楼雨棚与店面构件');sign.finish()
 }
 function finishStreets33(){
@@ -14018,7 +14128,7 @@ for(const [i,r] of cuts33.entries()){
   drainTiles33.get(k).push(r)
  }
 }
-function cutBanks33(o){
+async function cutBanks33(o){
  const g=o.geometry,idx=g.index.array,attrs=Object.entries(g.attributes);
  const p=g.attributes.position,extra=attrs.map(()=>[]),tail=[];
  const vertex=i=>[p.getX(i),-p.getZ(i),i];
@@ -14031,6 +14141,9 @@ function cutBanks33(o){
   return [mix(a[0],b[0],t),mix(a[1],b[1],t),k]
  }
  function subtract(poly,rect){
+  // A bounding box hit need not intersect a rotated channel. Avoid splitting
+  // disjoint polygons on the infinite extensions of its other edges.
+  for(const side of rect.lines)if(poly.every(v=>side(v[0],v[1])<0))return [poly];
   const outside=[];
   for(const side of rect.lines){
    const keep=[],remove=[];
@@ -14050,6 +14163,7 @@ function cutBanks33(o){
  }
  const retained=new idx.constructor(idx.length);let pos=0;
  for(let i=0;i<idx.length;i+=3){
+  if(!(i&1023)&&performance.now()>loadSliceEnd)await yieldLoad();
   const a=idx[i],b=idx[i+1],c=idx[i+2];
   const x=p.getX(a),X=p.getX(b),z=p.getX(c),y=-p.getZ(a),Y=-p.getZ(b),w=-p.getZ(c);
   const lo=Math.min(x,X,z),hi=Math.max(x,X,z),min=Math.min(y,Y,w),max=Math.max(y,Y,w);
@@ -14058,6 +14172,7 @@ function cutBanks33(o){
    const bins=hi-lo<=4&&max-min<=4?(drainTiles33.get(drainTile33((lo+hi)/2,(min+max)/2))||[]):cuts33;
    for(const rect of bins){
    if(hi<rect.left||lo>rect.right||min>rect.high||max<rect.low)continue;
+   if(rect.lines.some(f=>f(x,y)<0&&f(X,Y)<0&&f(z,w)<0))continue;
    parts=(parts??[[vertex(a),vertex(b),vertex(c)]]).flatMap(poly=>subtract(poly,rect))
   }
   }
@@ -14097,8 +14212,8 @@ function drainBlocked33(x,y,r){
  return false
 }
 
-function buildDrain33(){
- for(const name of ['山体与校园绿地','校内景观','道路与人行道','道路两侧 · 人行道与路缘石'])cutBanks33(objects[name]);
+async function buildDrain33(){
+ for(const name of ['山体与校园绿地','校内景观','道路与人行道','道路两侧 · 人行道与路缘石'])await cutBanks33(objects[name]);
  const wall=0x97968f,lining=0xa8a59b,cap=0xb9b6aa;
  const rail=parts33(),p=[],ix=[],colors=[],uv=[];
  function face(a,b,c,d,color){
@@ -14365,7 +14480,7 @@ const verge53=new Map([[262500,17],[262501,26],[262502,29],[262503,33],[262504,3
 // Signed coordinates, metric vertical offsets. Re-evaluate only triangles
 // touching a changed patch. Split both sides of a shared edge identically.
 let laneHeight48=()=>undefined,terrainBase48=()=>undefined;
-function seatRoads48(){
+async function seatRoads48(){
  const str=atob(levels48),data=new DataView(Uint8Array.from(str,c=>c.charCodeAt(0)).buffer);
  const grid=new Map(),active=new Set(),floorBins=new Map(),roads87=faceStore87(),key=(x,y)=>x*4096+y;
  const cell=(x,y)=>key(Math.floor(x/8),Math.floor(y/8));
@@ -14416,7 +14531,7 @@ function seatRoads48(){
   if(layer===48)return inlay(x,y,z);
   const h=z-delta(x,y,layer);
   if(layer!==16||x<364||x>414||y<253||y>336)return h;
-  const soil=sample(x,y)?.[0];if(!isFinite(soil))return h;
+  const soil=sample(x,y,1)?.[0];if(!isFinite(soil))return h;
   const w=T.MathUtils.smoothstep(Math.min(x-364,414-x,y-253,336-y),0,12);
   return mix(h,Math.min(h,soil-.035),w)
  }
@@ -14425,13 +14540,14 @@ function seatRoads48(){
    for(let b=Math.floor(y/8);b<=Math.floor(Y/8);b++)if(active.has(key(a,b)))return true;
   return false
  }
+ const floorCell=(x,y)=>key(Math.floor(x/2),Math.floor(y/2));
  function register(a,b,c,kind){
   const [x,y,z]=a,u=b[0]-x,v=b[1]-y,s=c[0]-x,t=c[1]-y,d=u*t-v*s;
   if(d<.00001)return;
   const face=roads87.insert(x,y,z,b[0],b[1],b[2],c[0],c[1],c[2])*4+kind;
-  for(let l=Math.floor((x+Math.min(0,u,s))/8);l<=Math.floor((x+Math.max(0,u,s))/8);l++)
-   for(let m=Math.floor((y+Math.min(0,v,t))/8);m<=Math.floor((y+Math.max(0,v,t))/8);m++){
-    const k=key(l,m);if(kind<2&&!active.has(k))continue;
+  for(let l=Math.floor((x+Math.min(0,u,s))/2);l<=Math.floor((x+Math.max(0,u,s))/2);l++)
+   for(let m=Math.floor((y+Math.min(0,v,t))/2);m<=Math.floor((y+Math.max(0,v,t))/2);m++){
+    const k=key(l,m);if(kind<2&&!active.has(key(l>>2,m>>2)))continue;
     if(!floorBins.has(k))floorBins.set(k,[]);
     floorBins.get(k).push(face)
    }
@@ -14441,7 +14557,9 @@ function seatRoads48(){
  for(let x=-60;x<218;x+=4)for(let y=126;y<432;y+=4){
   if(courtWeight66(x,y))active.add(cell(x,y))
  }
- function patch(o,layer){
+ // Both lake meshes were edited before grading. Finalize them once, after the last pass.
+ const changedGeometry=new Set([objects['山体与校园绿地'].geometry,objects['道路与人行道'].geometry]);
+ async function patch(o,layer){
   const local=layer===96;
   const g=o.geometry,p=g.attributes.position,c=g.attributes.color,idx=g.index.array,attrs=Object.entries(g.attributes);
   const top=new Map(),column=(x,y)=>Math.round(x*1000)*1000000+Math.round(y*1000);
@@ -14463,7 +14581,7 @@ function seatRoads48(){
    // The lake path crosses the taper. Its old grade and the lawn are
    // triangulated separately. Seat it above both final turf layers.
    if(up===.133&&w>0&&w<1){
-    const ground=sample(x,y)?.[0];
+    const ground=sample(x,y,1)?.[0];
     if(Number.isFinite(ground))return Math.max(z,ground+.055*Math.min(1,w*20))
    }
    return z
@@ -14524,6 +14642,7 @@ function seatRoads48(){
    return edits.get(i)
   }
   for(let j=0;j<idx.length;j+=3){
+   if(!(j&1023)&&performance.now()>loadSliceEnd)await yieldLoad();
    const a=idx[j],b=idx[j+1],d=idx[j+2];
    // A former retaining wall crossing the lawn outside the classroom apron.
    if(trim&&(p.getX(a)-106.53)*.7158+(p.getZ(a)+313.41)*.6983< -51&&
@@ -14534,27 +14653,29 @@ function seatRoads48(){
     divide(source(a),source(b),source(d));changed++
    }else{retained[end++]=a;retained[end++]=b;retained[end++]=d}
   }
+  if(!changed)return;
   for(const [j,[name,attr]] of attrs.entries()){
    const array=new attr.array.constructor(attr.array.length+extra[j].length);
    array.set(attr.array);array.set(extra[j],attr.array.length);
    g.setAttribute(name,new T.BufferAttribute(array,attr.itemSize,attr.normalized))
   }
   const out=new Uint32Array(end+sub.length);out.set(retained.subarray(0,end));out.set(sub,end);
-  g.setIndex(new T.BufferAttribute(out,1));g.computeVertexNormals();g.computeBoundingSphere();g.computeBoundingBox();
+  g.setIndex(new T.BufferAttribute(out,1));changedGeometry.add(g);
   report.surface.push([o.name,changed,sub.length/3])
  }
  const hill=objects['山体与校园绿地'],yard=objects['校内景观'];
- const rim=objects['四至六教 · 铺装收边'];if(rim)patch(rim,96);
- patch(hill,0);patch(objects["道路与人行道"],32);
+ const rim=objects['四至六教 · 铺装收边'];if(rim)await patch(rim,96);
+ await patch(hill,0);await patch(objects["道路与人行道"],32);
  for(const o of [hill,yard,objects['道路与人行道'],objects['道路两侧 · 人行道与路缘石'],...world.children.filter(o=>/^环湖步道 |^花江步道|亲水步道/.test(o.name))]){
-  if(o===yard)patch(yard,16);
-  if(o===objects['道路与人行道'])patch(o,64);
-  if(o===objects['道路两侧 · 人行道与路缘石'])patch(o,80);
+  if(o===yard)await patch(yard,16);
+  if(o===objects['道路与人行道'])await patch(o,64);
+  if(o===objects['道路两侧 · 人行道与路缘石'])await patch(o,80);
   if(!o?.isMesh||!o.geometry.index)continue;
-  if(o===hill||o===yard||o===objects['道路与人行道']||o===objects['道路两侧 · 人行道与路缘石'])patch(o,96);
+  if(o===hill||o===yard||o===objects['道路与人行道']||o===objects['道路两侧 · 人行道与路缘石'])await patch(o,96);
   const g=o.geometry,idx=g.index.array,p=g.attributes.position,c=g.attributes.color;
   const point=i=>[p.getX(i),-p.getZ(i),p.getY(i)];
   for(let j=0;j<idx.length;j+=3){
+   if(!(j&1023)&&performance.now()>loadSliceEnd)await yieldLoad();
    const a=idx[j],b=idx[j+1],d=idx[j+2];
    if(p.getY(a)<-5||p.getY(a)>10)continue;
    if((o===hill||o===yard)&&!overlaps(Math.min(p.getX(a),p.getX(b),p.getX(d)),Math.max(p.getX(a),p.getX(b),p.getX(d)),
@@ -14563,26 +14684,31 @@ function seatRoads48(){
    register(point(a),point(b),point(d),o===hill?0:o===yard?(c.array[a*c.itemSize]===48?0:1):o===objects['道路与人行道']&&[60,114].includes(c.array[a*c.itemSize])?3:2)
   }
  }
- function sample(x,y){
-  const bin=floorBins.get(cell(x,y));if(!bin)return;
+ function sample(x,y,mask=15){
+  const bin=floorBins.get(floorCell(x,y));if(!bin)return;
   let road=-Infinity,lane=-Infinity,land=-Infinity,apron=-Infinity;
   for(const code of bin){
-   const kind=code&3,h=pavingTop87(code>>>2,x,y,.00001,roads87);
+   const kind=code&3;if(!(mask&(1<<kind)))continue;
+   const h=pavingTop87(code>>>2,x,y,.00001,roads87);
    if(!kind)land=Math.max(land,h);else if(kind>=2){road=Math.max(road,h);if(kind===3)lane=Math.max(lane,h)}else apron=Math.max(apron,h)
   }
   return [land,road,apron,lane]
  }
  function inlay(x,y,h){
-  const z=sample(x,y)?.[1];
+  const z=sample(x,y,12)?.[1];
   return isFinite(z)?z+.012:h
  }
- patch(objects['正德广场与中心轴线'],48);
+ await patch(objects['正德广场与中心轴线'],48);
+ for(const g of changedGeometry){
+  await yieldLoad();await loadNormals(g);g.computeBoundingBox();g.computeBoundingSphere()
+ }
+ changedGeometry.clear();
  // Conservative padded triangle edges. Only queried while preparing spring meshes.
- pathTop102=(x,y)=>sample(x,y)?.[1];
+ pathTop102=(x,y)=>sample(x,y,12)?.[1];
  clearOfLane102=(x,z,pad)=>{
   const y=-z;
-  for(let i=Math.floor((x-pad)/8);i<=Math.floor((x+pad)/8);i++)
-   for(let j=Math.floor((y-pad)/8);j<=Math.floor((y+pad)/8);j++){
+  for(let i=Math.floor((x-pad)/2);i<=Math.floor((x+pad)/2);i++)
+   for(let j=Math.floor((y-pad)/2);j<=Math.floor((y+pad)/2);j++){
     const bin=floorBins.get(key(i,j));if(!bin)continue;
     for(const code of bin){
      if((code&3)!==3)continue;
@@ -14599,17 +14725,17 @@ function seatRoads48(){
   return true
  };
  laneHeight48=(x,y)=>{
-  const h=sample(x,y)?.[3];
+  const h=sample(x,y,8)?.[3];
   if(isFinite(h))return h
  };
  terrainBase48=(x,y)=>{
-  const h=sample(x,y)?.[0];
+  const h=sample(x,y,1)?.[0];
   return isFinite(h)?h:site.soil?.(x,-y,false)
  };
  const old=supportedHeight;
  supportedHeight=function(x,y){
   const original=old(x,y);
-  if(!floorBins.has(cell(x,y))||deckHeight(x,y)!==undefined)return original;
+  if(!floorBins.has(floorCell(x,y))||deckHeight(x,y)!==undefined)return original;
   const q=sample(x,y);if(!q)return original;
   const [h,road,apron]=q;
   if(courtWeight66(x,y)>0){
@@ -14621,7 +14747,7 @@ function seatRoads48(){
   if(isFinite(road))return road;
   if(!isFinite(h))return original;
   if(isFinite(apron))return Math.max(h,apron);
-  return delta(x,y,0)||delta(x,y,16)||x>63&&x<106&&y>348&&y<381||x>318&&x<415&&y>259&&y<335?h:original
+  return duplicateTurfArea(x,y)||delta(x,y,0)||delta(x,y,16)||x>63&&x<106&&y>348&&y<381||x>318&&x<415&&y>259&&y<335?h:original
  };
  for(const it of linked){
   const name=it.parts[0]?.name||'',grass=/样丛/.test(name);
@@ -14683,11 +14809,20 @@ async function readCampus(stream){
   }
   const table=await new Blob(tail).arrayBuffer(),size=table.byteLength-4;
   if(size<0||new DataView(table).getUint32(size,true)!==size)throw Error('校园模型长度异常');
-  restoreViews85(JSON.parse(decoder.decode(new Uint8Array(table,0,size))),(offset,length)=>{
+  const records=JSON.parse(decoder.decode(new Uint8Array(table,0,size)));
+  const bufferAt=(offset,length)=>{
    const buf=views.get(offset);
    if(buf?.byteLength!==length)throw Error('校园模型分块不匹配');
    return new Uint8Array(buf)
-  });
+  };
+  // Keep the scratch buffer bounded by the largest view, even across yields.
+  let scratch=new Uint8Array(0);
+  for(let i=0;i<records.length;){
+   let end=i,bytes=0;
+   while(end<records.length&&bytes<2097152)bytes+=records[end++][1];
+   scratch=restoreViews85(records.slice(i,end),bufferAt,scratch);i=end;
+   if(performance.now()>loadSliceEnd)await yieldLoad()
+  }
   return {g,view:v=>views.get(28+len+v.byteOffset)}
  }catch(error){
   await reader.cancel(error).catch(()=>{});
@@ -14702,8 +14837,7 @@ function restore85(buf){
  restoreViews85(table,(offset,length)=>new Uint8Array(buf,offset,length));
  return buf
 }
-function restoreViews85(table,view){
- let tmp=new Uint8Array(0);
+function restoreViews85(table,view,tmp=new Uint8Array(0)){
  for(const [offset,length,count,type,mode] of table){
   const stride=length/count, bytes=view(offset,length);
   if(tmp.length<length)tmp=new Uint8Array(length);
@@ -14723,4 +14857,5 @@ function restoreViews85(table,view){
    for(let i=lag;i<a.length;i++)a[i]+=a[i-lag];
   }
  }
+ return tmp
 }
