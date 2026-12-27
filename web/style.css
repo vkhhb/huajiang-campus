@@ -103,6 +103,14 @@
 #hallDoor,#storeys{position:fixed;top:72px;left:50%;transform:translateX(-50%);z-index:5;background:#103b3bf0;color:#fff;border:1px solid #ffffff47;border-radius:12px;padding:9px 14px;white-space:nowrap}
 #storeys button{color:#fff;background:#ffffff1a;padding:6px 10px;margin:0 3px}
 #storeys button:disabled{opacity:.36}
+#libraryGuide{position:fixed;z-index:6;right:20px;top:25%;width:min(325px,calc(100vw - 40px));color:#fafff6;border:1px solid #cbf3e855;background:#0e3438ef;box-shadow:0 8px 22px #132e3630;border-radius:14px;overflow:hidden;font-size:13px;line-height:1.65}
+#libraryGuide button{width:100%;background:#106d64;color:white;border-radius:0;font-weight:700;padding:11px}
+#libraryGuide p{margin:0 14px;padding:8px 0;border-top:1px solid #bceade30}
+#libraryGuide p:not(:first-child){display:grid;grid-template-columns:36px 1fr}
+#libraryGuide b{grid-row:span 3;color:#ffdf99;font-size:15px}
+#libraryGuide span{display:block}
+#libraryGuide div{max-height:55vh;overflow:auto}
+@media(max-width:680px),(max-height:570px){#libraryGuide{top:24%;right:8px;width:min(276px,77vw);max-height:55vh;overflow:auto;font-size:12px}#libraryGuide p{padding:4px 0}}
 #currentFloor{padding:0 6px}
 body:not(.playing) #hallDoor,body:not(.playing) #storeys{display:none}
 

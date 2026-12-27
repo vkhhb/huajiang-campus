@@ -7,9 +7,11 @@ import {makeModes} from './features/Battle/challenges.js?v=169c5b244042';
 import {registerFacadeDetail,hasFacadeDamage,fracture,tickSurfaces,blastFacade,setDamageSession,opening} from './features/vehicles/facadeDamage.js?v=e406ba745e9a';
 import {hurtVehicle,tickVehicles} from './features/vehicles/vehicleDamage.js?v=fe165b9dedaa';
 import {makeNeighbors,hallWalkers} from './features/avatars/neighbors.js?v=6afc6be80c07';
+import {librarian} from './features/interiors/librarian.js?v=2de37e1219cc';
 import {readingRoom} from './features/interiors/library.js?v=1684b09fb0e7';
 import {buildStructure} from './features/interiors/structure.js?v=031832fbf939';
-import {planRooms,roomSpace,furnishRooms} from './features/interiors/classrooms.js?v=bcd76ee4f8e6';
+import {schoolWindows} from './features/interiors/windows.js?v=d4085438fb06';
+import {planRooms,roomSpace,teachingLayout} from './features/interiors/classrooms.js?v=251de48a1914';
 import * as Eleven from './features/interiors/eleven.js?v=acff5f15eae8';
 import {installAxes,stairSites,makeStair,canStep,stepFloor,stairAt,gallery,storey} from './features/interiors/stairs.js?v=a1e23c3b5271';
 import {hitTraffic,addScorch} from './features/vehicles/trafficHits.js?v=52208ce051ee';
@@ -143,7 +145,7 @@ async function loadZone87(zone){
  cut89(group);
   if(group.children.length!==zone.count)throw Error('invalid detail count');
   if(!zone.wanted)return;
-  finishMaterials87(group);tuneCampusSurfaces(group);
+  finishMaterials87(group);tuneCampusSurfaces(group);classWindows?.attach(group);
   if(hall?.rooms&&!hall.eleven)maskOldHalls(hall,group);
   for(const mesh of group.children){
    const geo=mesh.geometry;
@@ -811,8 +813,8 @@ const actorRoot=new T.Object3D();
 function part(m,col,x,y,z,w,h,d,rx=0,ry=0,rz=0){
  proxyPart.position.set(x,y,z);proxyPart.scale.set(w,h,d);proxyPart.rotation.set(rx,ry,rz);put(m,col,actorRoot.matrix)
 }
-function student(a){
- const {ball,box,bone}=life,{id,stride}=a;
+function student(a,body=life){
+ const {ball,box,bone}=body,{id,stride}=a;
  const style=a.appearance;
  const shirt=style?.shirt(a)??[0x467fac,0xfffaf2,0xc76543,0x234555,0xf2c977,0x7a8d70,0xe6bec7,0xd7e2e8][id%8],pants=[0x23314a,0x30373a,0x406586,0x83664e][id%4],skin=style?.skin??[0xe3aa83,0xeeb88c,0xcd9067,0xf2c199][id%4],hair=[0x493029,0x241f26,0x32252a,0x281e1d][id%4];
  const cameraGap=actorRoot.position.distanceToSquared(cam.position);
@@ -5034,6 +5036,7 @@ function hallDistance(x,y,path){
 }
 function clearHall(){
  if(!hall)return;
+ hall.librarian?.dispose();
  if(hall.library)lastEye.setScalar(Infinity);
  if(hall.structure&&!hall.eleven)scene.remove(hall.structure.frame);
  for(const [obj,mask] of hall.shells||[])obj.layers.mask=mask;
@@ -5315,12 +5318,14 @@ function overlapsSchool(h,o){
 }
 // Keep structural plans available to AI on every floor. The surveyed exterior
 // has its own roofs, courtyard gaps, walkways and solid pillars.
+let classWindows;
 const schoolStructures=new Map(),elevenPlans=[];
 function prepareSchoolStructures(){
  for(const row of buildingRegister){
   const id=row[8],dining=diningPlans[id];
   if(!isTeachingHall(id)&&!dining)continue;
   const plan=dining?planDining(row):Eleven.mainWing.test(row[0])?Eleven.wingPlan(row,site,fromSite):planHall(row),g=gates89.find(q=>q.id===id);
+  for(const q of plan.rooms??[])q.layout=teachingLayout(q,plan.rings);
   plan.structure=buildStructure(plan,makeHallSlab,hallDistance,(x,y)=>{
    if(g&&Math.abs(local89(g,x,y)[0])<g.width+1)return true;
    return plan.doors.some(([a,b])=>Math.hypot(x-a,y-b)<2.5)
@@ -5369,14 +5374,14 @@ function wingSpace(h,x,y,floor,camera=false,bot=false){
 function buildWingLevel(h,floor){
  const level=h.base+(floor-1)*h.rise,k=h.rise/storey;
  const start=scene.children.length;
- const b=batch(new T.BoxGeometry(),1200,new T.MeshStandardMaterial({roughness:.68,emissive:0x373731}));
+ const b=batch(new T.BoxGeometry(),h.rooms.length*256+600,new T.MeshStandardMaterial({roughness:.68,emissive:0x373731}));
  b.name=h.row[0]+' · '+floor+'F 楼内走廊和教室';
  const tube=railBatch(260),box=(c,...args)=>part(b,c,...args);
  function stairOrigin(...p){
   origin(...p);actorRoot.scale.y=k;actorRoot.updateMatrix()
  }
  for(const s of h.stairs)makeStair(s,level,floor,h.count,stairOrigin,box,labelSign,tube,true);
- furnishRooms(h,floor,level,h.rise-.24,origin,box,labelSign);
+ classWindows.inside(h,floor,level,h.rise-.24,box,labelSign);
  Eleven.aisle(h,level,origin,box);
  tube.finish();finishBankBatch(b);
  h.levels.push({path:h.path,labels:scene.children.slice(start).filter(o=>!o.isInstancedMesh)})
@@ -5431,7 +5436,7 @@ function buildHallStorey(plan,floor){
  const tube=railBatch(224);
  for(const s of plan.stairs)makeStair(s,level,floor,plan.count,origin,box,labelSign,tube,true);
  tube.finish();
- furnishRooms(plan,floor,level,hallRise-.39,origin,box,labelSign);
+ classWindows.inside(plan,floor,level,hallRise-.39,box,labelSign);
  for(let i=1;i<path.length;i++){
   const [x,y]=path[i-1],[X,Y]=path[i],len=Math.hypot(X-x,Y-y);
   origin(x,y,Math.atan2(y-Y,X-x),level);
@@ -5607,7 +5612,22 @@ function libraryStorey(h,n,level){
  if(n===1||n===3){
   block(233,181,1.65,8);box(oak,233,181,.57,1.65,1.14,8);box(ivory,233,181,1.18,1.78,.1,8.1);
   sign(233.9,181,.75,n===1?'服务总台':'咖啡厅',3.5);
-  for(let y=178;y<=184;y+=2)box(0x233d49,233,y,1.49,.11,.57,.86);
+  for(let y=178;y<=184;y+=2){
+   box(0x233d49,233,y,1.55,.063,.415,.738);
+   box(0x5d8790,232.963,y,1.55,.014,.372,.693);
+   box(0x526269,233.046,y,1.35,.072,.24,.087);
+   box(0x273847,233.046,y,1.242,.22,.026,.38);
+   box(0x4e6064,232.55,y,1.251,.17,.042,.455)
+  }
+  if(n===1)for(const [i,color] of [0x2d6a6b,0x96402a,0x345273].entries()){
+   const z=1.252+i*.049;
+   box(color,233.43,180.45+i*.013,z,.32,.048,.224);
+   box(0xf6ead5,233.437,180.45+i*.013,z,.32,.034,.221)
+  }
+  if(n===1){
+   h.librarian=librarian({level,zones:libraryZones,block,origin,part,batch,labelSign,student,upload});
+   origin(0,0,0,level)
+  }
   if(n===1)for(const y of [164,166,168]){
    block(233,y,1,1);box(ivory,233,y,.72,1,1.44,1);box(accent,233.52,y,1,.06,.48,.71)
   }
@@ -7727,6 +7747,8 @@ function transportRadar(ctx){
 
 let sunTile='';
 function renderDay(){
+ classWindows?.update(cam.position,hall);
+ hall?.librarian?.update(hall.floor,px,py,!!challenges.solo,!playing||atlas.open||kit76.open||!!hall.flight);
  if(playing&&shore74.depth>.4&&shore74.wet){
   const now=performance.now(),dt=Math.min(.16,(now-life.last)/1000);
   life.last=now;life.clock.value+=dt;life.swim(dt);
@@ -8958,6 +8980,7 @@ function setupKit76(){
   if(!playing||atlas.open||e.target.closest?.('input,textarea,[contenteditable=true]')||e.altKey||e.metaKey)return;
   const code=e.code,block=()=>{e.preventDefault();e.stopImmediatePropagation()};
   const match=challenges.solo;
+  if(code==='KeyE'&&!e.repeat&&!K.open&&!match&&hall?.librarian?.consult()){block();return}
   if(!combatMouse.paused&&!K.open&&(!match||!match.ended&&match.flight.phase==='ground')){
    if(code==='KeyE'&&(shore74.boat||launchNear74())){block();if(!e.repeat)boat74();return}
    if(shore74.wet&&!shore74.boat&&(code==='KeyC'||code==='Space')){
@@ -10672,6 +10695,8 @@ async function start(){
  await loadingPhase('正在准备建筑材质…');finishPBR();applySnow();go('十一教俯视',true);$('detail').hidden=true;
  await loadingPhase('正在准备航拍和漫游画面…');
  await e25EnableVisuals();
+ classWindows=schoolWindows({scene,plans:schoolStructures,materials:study.materials,batch,part,origin,finish:finishBankBatch});
+ classWindows.attach(world);
  window.__campusReady=true;window.dispatchEvent(new Event('campus-ready'));frame();$('loading').remove()
 }
 // 场地坐标、球门和网高直接来自渲染模型。一个活动球，独立于车辆和地图的输入状态。
