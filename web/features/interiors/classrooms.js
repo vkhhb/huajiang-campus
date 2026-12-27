@@ -1,3 +1,5 @@
+import {outline,backAt,drawFacade} from './facade.js?v=72b3baf046d0';
+
 function overlapsRoom(q,r){
  const a=(q.depth+1.97)/2,b=(r.depth+1.97)/2;
  const [x,y]=q.at(0,a),[X,Y]=r.at(0,b);
@@ -9,7 +11,7 @@ function overlapsRoom(q,r){
 
 // Each bay replaces at least two of the old 6.5 m door modules. Try
 // both sides of the aisle before shortening the depth near a facade.
-export function planRooms(runs,fromSite,fits){
+export function planRooms(runs,fromSite,fits,rings){
  const rooms=[];
  for(const run of runs){
   const start=rooms.length;
@@ -18,17 +20,22 @@ export function planRooms(runs,fromSite,fits){
    for(let i=0;i<n;i++){
     const mid=1+(i+.5)*width,half=Math.min(8.5,(width-.5)/2);
     const sides=rooms.length%2?[run.a+Math.PI,run.a]:[run.a,run.a+Math.PI];
+    let choice,score=Infinity;
     choose:for(const span of [half,7.2])for(let depth=9.5;depth>=6;depth-=.5){
      for(const a of sides)for(const k of [0,1,-1]){
       const d=mid+k*(width/2-span-.16);
       const [x,y]=fromSite(run.x,run.y,run.a,d,0),at=(u,t)=>fromSite(x,y,a,u,t);
       if(!fits((u,v)=>at(u,1.97+v),span+.16,depth-1.82))continue;
       const room={x,y,a,c:Math.cos(a),s:Math.sin(a),at,depth,half:span,empty:rooms.length%2===1};
-     if(rooms.some(other=>overlapsRoom(room,other)))continue;
-     rooms.push(room);
-      break choose
+      if(rooms.some(other=>overlapsRoom(room,other)))continue;
+      // Prefer the adjacent outside wall, not a view through another wing.
+      const faces=outline(room,rings),far=Math.max(...faces.map(f=>Math.max(f.at(f.lo),f.at(f.hi))));
+      const penalty=Math.max(0,far-16)+Math.abs(k)*.15+(half-span)*.64+(9.5-depth)*.42;
+      if(penalty<score){choice=room;score=penalty}
+      if(!score)break choose
      }
     }
+    if(choice)rooms.push(choice)
    }
   }
  }
@@ -38,32 +45,11 @@ export function planRooms(runs,fromSite,fits){
 // Work in (u,v): along the corridor and out toward the facade. Pick the
 // exterior segment covering most of this room, also on bent/stepped wings.
 export function teachingLayout(q,rings){
- const {depth,half}=q,deep=depth-1.97,mid=depth-deep/2;
- const edges=[],reach=[depth,depth];
- for(const ring of rings){
-  let last=ring.at(-1);
-  for(const pt of ring){
-   const a=(last[0]-q.x)*q.c-(last[1]-q.y)*q.s,b=(pt[0]-q.x)*q.c-(pt[1]-q.y)*q.s;
-   const v=(last[0]-q.x)*q.s+(last[1]-q.y)*q.c;
-   if(Math.abs(b-a)>.001)edges.push({a,b,v,slope:((pt[0]-last[0])*q.s+(pt[1]-last[1])*q.c)/(b-a),hits:0});
-   last=pt
-  }
- }
- for(let j=-24;j<=24;j++){
-  const u=(half-windowBay.jamb)*j/24;
-  let distance=Infinity,wall;
-  for(const e of edges){
-   if((e.a<u)===(e.b<u))continue;
-   const d=e.v+e.slope*(u-e.a);
-   if(d>depth-.35&&d<distance){wall=e;distance=d}
-  }
-  if(!wall)continue;
-  wall.hits++;
-  const i=+(u>0);
-  reach[i]=Math.max(distance,reach[i])
- }
- const face=edges.sort((a,b)=>b.hits-a.hits)[0];
- const angle=Math.atan(face?.slope??0),c=Math.cos(angle),s=Math.sin(angle),skew=Math.abs(s);
+ const walls=q.layout?.walls??outline(q,rings),{half}=q;
+ const face=walls.reduce((best,w)=>w.hi-w.lo>best.hi-best.lo?w:best);
+ const depth=Math.min(15,...walls.map(w=>Math.min(w.at(w.lo),w.at(w.hi))+(w.inner??0)/w.c-.14));
+ const deep=depth-1.97,mid=depth-deep/2;
+ const angle=face.angle,c=Math.cos(angle),s=Math.sin(angle),skew=Math.abs(s);
  // In room coordinates (c,s) runs along the outside wall. The writing
  // surface, lectern and desk long edges all use its normal (-s,c).
  const span=Math.min(4.94,deep-.48-1.6*skew);
@@ -84,7 +70,7 @@ export function teachingLayout(q,rings){
    }
   }
  }
- return {angle,c,s,board,podium,furniture,desks,reach}
+ return {angle,c,s,board,podium,furniture,desks,walls,depth}
 }
 
 function teachingEnd(q,box){
@@ -131,8 +117,10 @@ function teachingEnd(q,box){
 export function roomSpace(rooms,x,y,r){
  for(const q of rooms){
   const dx=x-q.x,dy=y-q.y,signed=dx*q.c-dy*q.s,u=Math.abs(signed),v=dx*q.s+dy*q.c;
-  if(v<1.40||v>q.depth+.07+r||u>q.half+.07+r)continue;
-  if(u>q.half-.07-r||v>=q.depth-.07-r||v<=2.04+r&&u>.96-r)return false;
+  if(v<1.40||u>q.half+.07+r)continue;
+  const back=backAt(q,signed,r);
+  if(v>back+.07+r)continue;
+  if(u>q.half-.07-r||v>=back-.07-r||v<=2.04+r&&u>.96-r)return false;
   const {c,s,furniture}=q.layout;
   for(const f of furniture){
    const du=signed-f.u,dv=v-f.v;
@@ -141,14 +129,14 @@ export function roomSpace(rooms,x,y,r){
   return true
  }
 }
-export const windowBay={sill:.86,top:2.86,pier:.23,jamb:.38};
 export function furnishRooms(h,floor,level,ceiling,origin,box,label,glass){
  const ivory=0xf3f0e6,blue=0x20556b,trim=0x647982,wood=0x985f3d;
  for(const [i,q] of h.rooms.entries()){
   origin(q.x,q.y,q.a,level);
-  const {depth,half}=q,mid=-(depth+1.97)/2,wall=half-.96;
+  const {half}=q,{depth}=q.layout,wall=half-.96;
   for(const side of [-1,1]){
-   box(ivory,side*half,ceiling/2,mid,.14,ceiling,depth-1.97);
+   const end=backAt(q,side*half);
+   box(ivory,side*half,ceiling/2,-(end+1.97)/2,.14,ceiling,end-1.9);
    const x=side*(half+.96)/2;
    box(ivory,x,.64,-1.97,wall,1.28,.14);
    box(0xb7ccc9,x,.55,-1.886,wall,1.1,.03);
@@ -176,29 +164,12 @@ export function furnishRooms(h,floor,level,ceiling,origin,box,label,glass){
   box(wood,0,2.5,-1.97,2,.085,.19);
   box(blue,0,2.87,-1.867,1.86,.42,.065);
   label(String(floor*100+i+1)+(q.empty?'  空教室':'  大教室'),0,2.87,-1.829,1.6,.30,'#ffffff');
-  // Two full-height banks of glazing flank a central mullion. There is
-  // no opaque box behind the panes. The sill remains a solid boundary.
-  const z=-depth,{sill,top,pier,jamb}=windowBay,w=half-jamb-pier;
-  box(ivory,0,ceiling/2,z,pier*2,ceiling,.16);
-  for(const side of [-1,1]){
-   const x=side*(pier+w/2),edge=side*(half-jamb/2);
-   box(ivory,edge,ceiling/2,z,jamb+.02,ceiling,.16);
-   box(ivory,x,sill/2,z,w,sill,.16);
-   box(ivory,x,(ceiling+top)/2,z,w,ceiling-top,.16);
-   box(trim,x,.065,z+.085,w,.13,.03);
-   box(0xc9c3b4,x,sill-.035,z+.042,w+.12,.07,.38);
-   box(0xebe6d4,x,sill+.009,z+.065,w+.17,.035,.36);
-   for(const y of [sill,top,top-.46])box(trim,x,y,z,w+.06,.063,.117);
-   const count=Math.round(w/1.33);
-   for(let i=0;i<=count;i++){
-    const u=side*(pier+w*i/count);
-    box(trim,u,(sill+top)/2,z,.066,top-sill,.124);
-    box(0xb5c5c6,u,(sill+top)/2,z+.065,.028,top-sill,.01)
-   }
-   glass(x,(sill+top)/2,z,w,top-sill)
-  }
+  drawFacade(q,floor,ceiling,box,glass);
   teachingEnd(q,box);
   for(let u=1;u<half-.1;u+=1.1)for(const side of [-1,1])
-   box(0xbab6ae,side*u,.002,mid,.012,.004,depth-2.1);
+  {
+   const end=backAt(q,side*u);
+   box(0xbab6ae,side*u,.002,-(end+1.97)/2,.012,.004,end-2.1)
+  }
  }
 }

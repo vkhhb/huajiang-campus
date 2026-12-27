@@ -10,8 +10,9 @@ import {makeNeighbors,hallWalkers} from './features/avatars/neighbors.js?v=6afc6
 import {librarian} from './features/interiors/librarian.js?v=2de37e1219cc';
 import {readingRoom} from './features/interiors/library.js?v=1684b09fb0e7';
 import {buildStructure} from './features/interiors/structure.js?v=031832fbf939';
-import {schoolWindows} from './features/interiors/windows.js?v=d4085438fb06';
-import {planRooms,roomSpace,teachingLayout} from './features/interiors/classrooms.js?v=251de48a1914';
+import {bindWindows} from './features/interiors/facade.js?v=72b3baf046d0';
+import {schoolWindows} from './features/interiors/windows.js?v=90ac09c5480e';
+import {planRooms,roomSpace,teachingLayout} from './features/interiors/classrooms.js?v=978014ed9628';
 import * as Eleven from './features/interiors/eleven.js?v=acff5f15eae8';
 import {installAxes,stairSites,makeStair,canStep,stepFloor,stairAt,gallery,storey} from './features/interiors/stairs.js?v=a1e23c3b5271';
 import {hitTraffic,addScorch} from './features/vehicles/trafficHits.js?v=52208ce051ee';
@@ -5091,7 +5092,7 @@ function planHall(row){
    }
   }
  }
- const rooms=planRooms(runs,fromSite,fits);
+ const rooms=planRooms(runs,fromSite,fits,rings);
  return {row,path,doors,base:contour(row[1],row[2])+.52,count,stairs,rooms,rings,levels:[]}
 }
 
@@ -5325,7 +5326,10 @@ function prepareSchoolStructures(){
   const id=row[8],dining=diningPlans[id];
   if(!isTeachingHall(id)&&!dining)continue;
   const plan=dining?planDining(row):Eleven.mainWing.test(row[0])?Eleven.wingPlan(row,site,fromSite):planHall(row),g=gates89.find(q=>q.id===id);
-  for(const q of plan.rooms??[])q.layout=teachingLayout(q,plan.rings);
+  if(plan.rooms){
+   bindWindows(plan,world,plan.rise??hallRise);
+   for(const q of plan.rooms)q.layout=teachingLayout(q,plan.rings)
+  }
   plan.structure=buildStructure(plan,makeHallSlab,hallDistance,(x,y)=>{
    if(g&&Math.abs(local89(g,x,y)[0])<g.width+1)return true;
    return plan.doors.some(([a,b])=>Math.hypot(x-a,y-b)<2.5)
@@ -5374,7 +5378,7 @@ function wingSpace(h,x,y,floor,camera=false,bot=false){
 function buildWingLevel(h,floor){
  const level=h.base+(floor-1)*h.rise,k=h.rise/storey;
  const start=scene.children.length;
- const b=batch(new T.BoxGeometry(),h.rooms.length*256+600,new T.MeshStandardMaterial({roughness:.68,emissive:0x373731}));
+ const b=batch(new T.BoxGeometry(),h.rooms.length*370+600,new T.MeshStandardMaterial({roughness:.68,emissive:0x373731}));
  b.name=h.row[0]+' · '+floor+'F 楼内走廊和教室';
  const tube=railBatch(260),box=(c,...args)=>part(b,c,...args);
  function stairOrigin(...p){
@@ -5417,7 +5421,7 @@ function buildHallStorey(plan,floor){
  }
  const start=scene.children.length;
  const mat=scanned(new T.MeshStandardMaterial({roughness:.68,emissive:0x393734}));
- const b=batch(new T.BoxGeometry(),Math.max(2600,plan.rooms.length*250+800),mat),panes=batch(new T.BoxGeometry(),350,new T.MeshStandardMaterial({roughness:.27,metalness:.29,envMap:study.polished,envMapIntensity:.39}));
+ const b=batch(new T.BoxGeometry(),Math.max(2600,plan.rooms.length*370+800),mat),panes=batch(new T.BoxGeometry(),350,new T.MeshStandardMaterial({roughness:.27,metalness:.29,envMap:study.polished,envMapIntensity:.39}));
  const box=(c,...p)=>part(b,c,...p);
  const white=0xf3f1e8,trim=0x495762,blue=0x176377;
  const edges=[[],[]];
