@@ -8,7 +8,7 @@ import {registerFacadeDetail,hasFacadeDamage,fracture,tickSurfaces,blastFacade,s
 import {hurtVehicle,tickVehicles} from './features/vehicles/vehicleDamage.js?v=fe165b9dedaa';
 import {makeNeighbors,hallWalkers} from './features/avatars/neighbors.js?v=6afc6be80c07';
 import {readingRoom} from './features/interiors/library.js?v=1684b09fb0e7';
-import {buildStructure,hitsPost} from './features/interiors/structure.js?v=ce28f89a2172';
+import {buildStructure} from './features/interiors/structure.js?v=0c56858d48b8';
 import {installAxes,stairSites,makeStair,canStep,stepFloor,stairAt,gallery,storey} from './features/interiors/stairs.js?v=f4a308e987e6';
 import {hitTraffic,addScorch} from './features/vehicles/trafficHits.js?v=52208ce051ee';
 import {lakeModels} from './features/wildlife/models.js?v=c49306a57e1c';
@@ -4069,7 +4069,6 @@ function trunkObstacle(x,y,r){
  return false
 }
 function clearBody(x,y,h,radius,clearance=0){
- if(postContact(x,y,h,radius))return false;
  const e=entry89(x,y);
  if(e&&!riding&&e.t<=1.2&&radius<=.38)return e.t< -1.19||Math.abs(e.u)<e.d.width-.66;
  const onBridge=deckHeight(x,y)!==undefined;
@@ -4756,7 +4755,7 @@ function buildDining(row,floor){
  world.traverse(o=>{if(o.isMesh&&(o.name===row[0]||o.name===row[0].split('（')[0])){
   h.shells.push([o,o.layers.mask]);o.layers.mask=0
  }});
- h.meshes=scene.children.slice(start);hall=h;
+ activateInterior(h,start);
  $('floorUp').textContent='找上行';$('floorDown').textContent='找下行';$('storeys').hidden=false;
  showStorey(clamp(floor,1,h.count))
 }
@@ -5026,6 +5025,7 @@ function hallDistance(x,y,path){
 function clearHall(){
  if(!hall)return;
  if(hall.library)lastEye.setScalar(Infinity);
+ if(hall.structure)scene.remove(hall.structure.frame);
  for(const [obj,mask] of hall.shells||[])obj.layers.mask=mask;
  const resources=new Set();
  for(const mesh of hall.meshes){
@@ -5371,7 +5371,9 @@ function overlapsSchool(h,o){
  const c=h.classroom;
  return c&&room(...c.at(0,-(c.depth+1.97)/2),c.a,3.59,(c.depth-1.97)/2)
 }
-const schoolStructures=new Map(),postCells=new Map();
+// Keep structural plans available to AI on every floor. The surveyed exterior
+// has its own roofs, courtyard gaps, walkways and solid pillars.
+const schoolStructures=new Map();
 function prepareSchoolStructures(){
  for(const row of buildingRegister){
   const id=row[8],dining=diningPlans[id];
@@ -5382,21 +5384,14 @@ function prepareSchoolStructures(){
    return plan.doors.some(([a,b])=>Math.hypot(x-a,y-b)<2.5)
   });
   schoolStructures.set(id,plan);
-  scene.add(plan.structure.frame);
-  for(const post of plan.structure.columns){
-   const lo=plan.base,hi=lo+plan.count*hallRise;
-   for(let i=Math.floor((post.x-2)/10);i<=Math.floor((post.x+2)/10);i++)
-    for(let j=Math.floor((post.y-2)/10);j<=Math.floor((post.y+2)/10);j++){
-     const key=i*4096+j;
-     if(!postCells.has(key))postCells.set(key,[]);
-     postCells.get(key).push({post,lo,hi})
-    }
-  }
  }
 }
-function postContact(x,y,h,r){
- const bin=postCells.get(tile76(x,y));
- return bin&&bin.some(({post,lo,hi})=>h<hi-.02&&h+1.7>lo&&hitsPost(post,x,y,r))
+function activateInterior(h,start){
+ // The cached indoor frame belongs to the occupied building only. Exclude
+ // it from the temporary meshes that clearHall disposes on every exit.
+ h.meshes=scene.children.slice(start);
+ scene.add(h.structure.frame);
+ hall=h
 }
 function schoolSpace(h,x,y,floor,radius){
  const s=h.structure;
@@ -5411,7 +5406,7 @@ function buildHall(row,floor){
  const h={...schoolStructures.get(row[8]),levels:[]},start=scene.children.length;
  h.shells=[];maskOldHalls(h,world);
  for(let j=1;j<=h.count;j++)buildHallStorey(h,j)
- h.meshes=scene.children.slice(start);hall=h;lobbyBatch.visible=false;
+ activateInterior(h,start);lobbyBatch.visible=false;
  showStorey(clamp(floor,1,h.count));$('storeys').hidden=false
 }
 function buildHallStorey(plan,floor){
@@ -9342,7 +9337,6 @@ function floor76(x,y,limit){
 }
 function collision76(p,dx,dz,r){
  const x=p.x+dx,y=-p.z-dz;
- if(postContact(x,y,p.y,r))return true;
  if(Math.abs(x)>1200||Math.abs(y)>1200)return true;
  if(civilianState&&r<=.46&&opening(x,y,p.y,r))return false;
  const top=top76(x,y),old=top76(p.x,-p.z);
@@ -9917,7 +9911,7 @@ function trace88(f,from,to,worldOnly=false){
   }
  }
  world.traverseVisible(check);
- for(const plan of schoolStructures.values())check(plan.structure.frame);
+ if(hall?.structure)check(hall.structure.frame);
  if(hall?.meshes)for(const o of hall.meshes){
   if(!o.visible||!o.isMesh||o.userData.libraryDecor)continue;
   if(!o.isInstancedMesh){check(o);continue}
@@ -10660,11 +10654,21 @@ async function start(){
  function pivot(az,angle,factor=1){let t=controls.target.clone();fly(t,new V().setFromSphericalCoords(controls.getDistance()*factor,angle,az).add(t),380)}
  $('over').onclick=()=>pivot(0,.001);$('comp').onclick=()=>pivot(0,controls.getPolarAngle());
  for(let [n,f] of [['plus',.68],['minus',1.47]])$(n).onclick=()=>pivot(controls.getAzimuthalAngle(),controls.getPolarAngle(),f);
+ // The exterior roofs, street pavilions and galleries are separate meshes.
+ // Pick them as part of their wing without changing the collision registry.
+ const wingDetails=new Map();
+ for(const o of world.children){
+  if(!o.isMesh||!o.name.startsWith('十一教 '))continue;
+  const match=o.name.match(/^十一教 (?:· )?([ABC])(?:翼| · )/);
+  wingDetails.set(o,'第十一教学楼'+(match?.[1]||'B'))
+ }
  let down=null;
  r.domElement.addEventListener('pointerdown',e=>down=[e.clientX,e.clientY]);
  r.domElement.addEventListener('pointerup',e=>{if(playing||indoor||e.button!==0||!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>5)return;
  let ray=new T.Raycaster();ray.setFromCamera(new T.Vector2(2*e.clientX/innerWidth-1,1-2*e.clientY/innerHeight),cam);
- let hit=ray.intersectObjects(clickable,false)[0],d=hit?lookup(hit.object.name):null;select(d);note(d);$('tips').hidden=true});
+ const hit=ray.intersectObjects([...clickable,...wingDetails.keys()],false)[0];
+ const d=hit?lookup(wingDetails.get(hit.object)||hit.object.name):null;
+ select(d);note(d);$('tips').hidden=true});
  window.navigateTo=go;window.renderCheck=()=>({rootReport,models:world.children.length,playing,draws:r.info.render.calls,triangles:r.info.render.triangles,active});
  await finishes;await loadingPhase('正在准备校园光影…');await initStudy();
  build89();prepareSchoolStructures();

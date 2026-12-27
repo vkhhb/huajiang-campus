@@ -35,7 +35,7 @@ function posts(plan,distance,gate){
  }
  return posts
 }
-export function hitsPost(p,x,y,r){
+function hitsPost(p,x,y,r){
  const a=x-p.x,b=y-p.y;
  if(Math.abs(a)>r+.41||Math.abs(b)>r+.41)return false;
  const u=Math.max(0,Math.abs(a*p.c-b*p.s)-.28),v=Math.max(0,Math.abs(a*p.s+b*p.c)-.28);
