@@ -1,20 +1,29 @@
 <!DOCTYPE html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>花江校区-3D版</title>
-<link rel="preload" as="image" href="./web/textures/campus-flight.jpg">
-<link rel="stylesheet" href="./web/style.css?v=6cfe3004101a">
+<link rel="preload" as="image" href="./web/textures/ui/campus-flight.jpg">
+<link rel="stylesheet" href="./web/style.css?v=264494514d98">
 
 <main id="profileSetup" style="grid-template-rows:minmax(min-content,1fr) auto;row-gap:12px;padding-bottom:max(12px,env(safe-area-inset-bottom))" class="profile-setup" aria-labelledby="profileTitle">
  <div class="profile-aurora"></div><i class="profile-orb o1"></i><i class="profile-orb o2"></i><i class="profile-orb o3"></i><i class="profile-orb o4"></i>
  <div class="profile-shell">
   <div class="profile-stage">
-   <span class="profile-kicker">GUET  /  花江校区 · 公开测试</span>
+   <span class="profile-kicker">GUET  /  花江校区 · 轻量离线版</span>
    <h2 id="profileTitle">选择你的校园化身</h2>
    <p>选好角色，取个昵称，出发逛花江。</p>
    <div class="avatar-viewport" id="avatarPreview" data-avatar="boy">
+    <img data-model="boy" src="./web/textures/ui/profile-boy.png" alt="男生" decoding="async">
+    <img data-model="girl" src="./web/textures/ui/profile-girl.png" alt="女生" decoding="async">
+    <img data-model="milkfrog" src="./web/textures/ui/profile-milkfrog.png" alt="奶蛙" decoding="async">
     <div class="avatar-orbit"></div><div class="avatar-glow"></div>
    </div>
    <div class="stage-caption"><i></i><span id="avatarCaption">男生 · 清爽校园风</span></div>
   </div>
   <form class="profile-form" id="profileForm" autocomplete="off">
+   <div class="local-file-notice" id="localFileNotice" role="alert" hidden>
+    <b>离线登录</b>
+    <p>选择与本页同目录的 <strong>web</strong> 文件夹，加载角色和校园。文件只在本机读取。</p>
+    <input type="file" webkitdirectory multiple id="offlineFiles" hidden>
+    <small id="fileHint">也可以直接双击「花江校区.exe」免选文件夹。</small>
+   </div>
    <header><div><span>花江校区-3D版</span><b>人物与昵称设置</b></div><em>本机记忆</em></header>
    <div class="profile-label">选择人物</div>
    <div class="avatar-options" id="avatarOptions">
@@ -26,7 +35,7 @@
    <div class="profile-name"><input id="profileName" name="profileName" maxlength="16" placeholder="输入你的昵称" value="花江同学"><button type="button" id="profileRandom">换一个</button></div>
    <div class="profile-init" id="profileInit" role="status"><i></i><span>初始化信息：选择人物并填写昵称</span></div>
    <button class="profile-start" id="profileStart" type="submit"><span>进入校园总览</span><b>→</b></button>
-   <small class="profile-note" id="profileNote"><a id="downloadCampus" style="color:#006356;font-size:13px;font-weight:700;text-underline-offset:3px" href="https://github.com/vkhhb/huajiang-campus/archive/refs/heads/main.zip">↓ 下载离线版 ZIP</a>　<a href="./guide.html" target="_blank" rel="noopener" style="color:#006356;font-size:13px;font-weight:700;text-underline-offset:3px">图文介绍 ↗</a><br>首次在线加载约 53 MiB。角色仅保存在本机，可点击地图中的“已初始化”修改。</small>
+   <small class="profile-note">角色信息仅保存在当前浏览器，不会上传；在校园地图中可点击“已初始化”信息条返回本界面修改。</small>
   </form>
  </div>
  <small id="profileNotice" style="z-index:1;text-align:center;white-space:nowrap;font-size:min(11px,4vw);line-height:1.6;color:#fff;opacity:.6;text-shadow:0 1px 3px #001820">非官方校园模拟，仅供学习与娱乐。<a href="./LICENSE.txt" target="_blank" rel="noopener" style="color:inherit;text-underline-offset:3px">免责声明</a></small>
@@ -56,7 +65,7 @@
  <optgroup label="教学建筑"><option>一教入口</option><option>三教入口</option><option>智慧谷入口</option><option>第一教学楼</option><option>第二教学楼</option><option>一二教全景</option><option>教学区航拍</option><option>文科楼拱廊</option><option>图书馆西侧</option><option>智慧谷全景</option><option>人工智能学院</option><option>电子工程与自动化学院</option><option>光电工程学院</option></optgroup>
  <optgroup label="连廊与楼栋"><option>一二教连廊</option><option>一二教连廊二层</option><option>一二教连廊三层</option><option>第五教学楼</option><option>第六教学楼</option><option>第十七教学楼</option><option>会议中心</option><option>文科楼南侧</option><option>文科楼北侧</option><option>文科楼南廊</option><option>文科楼北廊</option><option>怡园餐厅正面</option><option>食堂背面</option><option>活动中心正面</option><option>活动中心塔楼面</option></optgroup>
  <optgroup label="滨水漫游"><option>思援湖亭</option><option>花江步道南段</option><option>花江步道</option><option>花江步道北段</option><option>相思湖柳岸</option><option>相思湖花亭</option><option>湖心岛与曲桥</option><option>湖心岛景石</option></optgroup>
- <optgroup label="建筑细节"><option>食堂楼梯</option><option>慧谷楼群</option><option>第十三教学楼</option><option>第十四教学楼</option><option>机电楼</option><option>活动中心前亭</option><option>相思湖雕塑</option><option>相思湖雕塑俯视</option><option>活动中心亭俯视</option><option>相思湖黑天鹅</option><option>24号学生公寓</option><option>办公大楼</option></optgroup>
+ <optgroup label="建筑细节"><option>食堂楼梯</option><option>慧谷楼群</option><option>第十三教学楼</option><option>第十四教学楼</option><option>机电楼</option><option>活动中心前亭</option><option>相思湖雕塑</option><option>相思湖雕塑俯视</option><option>活动中心亭俯视</option><option>相思湖黑天鹅</option><option>人工湖游艇</option><option>24号学生公寓</option><option>办公大楼</option></optgroup>
  <optgroup label="运动场地"><option>花江运动区</option><option>思齐湖运动区</option></optgroup>
  <optgroup label="漫游"><option>迎宾路标线</option><option>正德路过街</option><option>紫荆路</option><option>文科楼湖畔</option><option>清苑台阶</option><option value="libRiver">花江桥</option><option value="libLake">相思湖倒影</option><option value="libRoad">食堂路口人车</option></optgroup>
  <optgroup label="湖边休息"><option>相思湖长椅</option><option>思援湖长椅</option><option>思进湖长椅</option><option>思贤湖长椅</option><option>思齐湖长椅</option></optgroup>
@@ -85,6 +94,31 @@
 <small><br>© OpenStreetMap contributors · ODbL 1.0<br>Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.</small></div>
 <div id="search"><input type="search" id="find" placeholder="搜索楼栋、湖泊或场地" autocomplete="off"><div id="res"></div></div>
 <div id="hud">
+<div id="campusModes">
+ <button id="modeOpen" type="button" aria-haspopup="dialog">游戏模式</button>
+ <div id="modeHud" hidden>
+  <div><strong id="modeTitle"></strong><button id="modeExit" type="button">退出模式</button></div>
+  <span id="modeStatus"></span><progress id="modeHealth" value="100" max="100"></progress><small id="modeObjective"></small><small id="modeHint"></small><small id="modeGuide"></small>
+  <button type="button" id="modeResume" hidden>已暂停 · 点击继续瞄准</button>
+ </div>
+ <dialog id="modeMenu" aria-labelledby="modeHeading">
+  <h2 id="modeHeading">选择游戏模式</h2>
+  <p>鼠标瞄准，左键射击，Esc 暂停。战争和丧尸模式可按空格跳过剧情。</p>
+  <button id="modeWar" type="button"><b>战争模式</b><span>花江守卫战 · 按 M 部署，率队夺回三个不同据点。</span><em>开始 ›</em></button>
+  <button id="modeZombie" type="button"><b>打丧尸模式</b><span>暮色求生 · 寻找医疗包，活过 3 分 45 秒，等待救援。</span><em>开始 ›</em></button>
+  <section id="soloSetup">
+   <div><b>花江突围</b><small>单人 · 50 名 AI</small></div>
+   <fieldset id="soloDifficulty" aria-label="花江突围难度">
+    <label><input type="radio" name="soloLevel" value="easy"><span>休闲</span></label>
+    <label><input type="radio" name="soloLevel" value="normal" checked><span>标准</span></label>
+    <label><input type="radio" name="soloLevel" value="hard"><span>困难</span></label>
+   </fieldset>
+   <small id="soloLevelInfo">标准对抗 · 常规圈外伤害</small>
+   <button id="modeSolo" type="button"><span>空格跳机　F 拾取　T 进楼　E 驾车</span><em>开始 ›</em></button>
+  </section>
+  <button id="modeCancel" type="button">返回自由漫游</button>
+ </dialog>
+</div>
 <div id="panel"><b id="where">花江校区-3D版</b><small id="velocity">步行</small></div><canvas width="240" height="240" id="radar" title="点小地图直接传送，按 M 打开全图"></canvas>
 <button id="mapButton">全图传送 M</button><div id="joy"><div id="knob"></div></div>
 <button id="mobility" hidden></button><div id="actions"><button id="challenge" hidden>邀约竞速 J</button><button id="switch">第一人称 V</button><button id="ride">电动车 F</button><button id="bike">单车 B</button><button id="action">跳跃 · 空格</button><button id="run">跑步</button><button id="exit">返回全校</button></div>
@@ -97,6 +131,7 @@
 </dialog>
 <div id="mapNotice" role="status" hidden></div>
 
+<script src="./web/offline.js?v=1dd4d623b3b5"></script>
 <script>
 (()=>{
  const key='huajiang-profile-v1',labels={milkfrog:['奶蛙','奶油黄'],boy:['男生','清爽校园风'],girl:['女生','明快莓果风']};
@@ -104,90 +139,108 @@
  const box=document.getElementById('profileSetup'),form=document.getElementById('profileForm'),preview=document.getElementById('avatarPreview'),caption=document.getElementById('avatarCaption'),nameInput=document.getElementById('profileName'),init=document.getElementById('profileInit').querySelector('span'),start=document.getElementById('profileStart'),chip=document.getElementById('profileChip'),chipText=document.getElementById('profileChipText');
  let saved=null;try{saved=JSON.parse(localStorage.getItem(key)||'null')}catch{}
  let avatar=saved?(Object.hasOwn(labels,saved.avatar)?saved.avatar:'milkfrog'):'boy',suggestion=0,loaded=false;
+ const fileMode=location.protocol==='file:';
+ let localModule=null;
+ if(fileMode){
+  window.campusHashes={"features/Battle/shared/models/teammate.js":"cdf703ddaf36e10ee98044d80f017411b8072223fb058db8edc252cdd4313f76","features/equipment/weapons.js":"b5b4be346bc53617c3903178600b0b0320f4b2b4f73947283581de1f859af3d0","vendor/three.js":"04657cb5d0a313ebe8931498544b9ad16e1b6f6a6e4db371aa3d9b56af2bf37a","features/equipment/armory.js":"50a92ae71d972a2fb1a289b58c83891ae865083030c39a7344c3c6a97f0e3063","features/Battle/shared/mouseLook.js":"da9ab40d36ea077e49ec20eda2fcfc2788062eff7828c9b184537e78fde2c8f3","features/Battle/solo/field.js":"19431e6d17fbacbc26504bfba1a9f62c704c20ee97296fdfdae15828abea7e43","features/Battle/solo/interiors.js":"cd66cb80ee9414477c26844da50d707735400641a8983c57964133663bada6fe","features/Battle/solo/cover.js":"5c2dd9eaa33c626454786c8dffac5633d58fd2519e7c3d3919c30aeeb1b2cf04","features/Battle/solo/tactics.js":"ba6adc0a2d22874d6523e354e475097eb0e7a3956c1c4f698a8f313690676d67","features/Battle/solo/fleet.js":"52723ee4a53239d7016fe7a0bd9643722f011606d649f5b8e725cd69b973e00f","features/Battle/solo/flight.js":"647d952e40900dfdd4db4758d0b81b671e644b6772f540da3c74946e2e7c6e45","features/Battle/solo/display.js":"0d2df156d8c0a056ea127e0823bc1413ee83b0e5bca3036c98b6ad7b41d8b457","features/Battle/war/models/soldier.js":"cf9206df9dbb8e08431a196dd9f629fd0f06232d827c34634c4908ea043648ce","features/Battle/solo/mines.js":"0c73abdca9378ccb34fbee0fcce52696576e5e703fc8afe07bc2a31225ef37d6","features/Battle/solo/match.js":"d3998e7db96841fd57ffe4139567dc9b69f9a09708b6427b97ca0f85d50750ed","features/Battle/war/models/armour.js":"a4bc8978a3ac33fa6d9d117767e9904e9cf6f0a6db1cdf8cef9ef074a729cdae","features/Battle/war/models/loadout.js":"a9fe0ae70835247719d037fbb1dd9cb15d388654458302d942ec9106c3954bc6","features/Battle/war/story.js":"819f723912ec8f53ccf3d7fa1414b42ab6ed9ab7a76fa190c2a2b293377d4e0f","features/Battle/war/models/wreckage.js":"a348256a6d9996a5d5be68b61bb27ad8e6f05bb04ed4295d17942cf207c8d50f","features/Battle/war/look.js":"c74bb6049d0000cd917b6d5e84e2ccce28516bdaf9d3159910adde4952ede07f","features/Battle/war/models/drone.js":"f0dc1074c039de6e09ee888a26ba2b86b9bcbfde765569280819cb1d0ca13092","features/Battle/war/units.js":"b50223d8e59a9002bfebd91962e63ed43cccdeddadd4ab846108109eb89122a0","features/Battle/war/patrols.js":"78ecf51484ccd1b089dc6437621e82450619648509a21ffcefbecf0c769584da","features/Battle/war/models/beacon.js":"670db4ed51c7f28057dd53576a8a74d0de1ee3f96339a30baedd97ac2c3d92da","features/Battle/war/front.js":"8e294f414ea852b7056d2c4ed7598d5e8f59072a3240f10fe9d5a395de160543","features/Battle/war/mission.js":"0162bd014e533f62951b051689944a88ce981108c634f24b5066334325663cc0","features/Battle/zombie/story.js":"3ef20c9bbc60dc9dd6d8705b51ee865b32ec465e7351b7cee561bcbd762dc78f","features/Battle/zombie/models/barricade.js":"9139e13524fcc7324cf3e3d94c4a7e80c8ea41e295adeb4980e7e8c54b576308","features/Battle/zombie/look.js":"d6c6f9a62d1aa85f554691cacbb8f5fd5c35ab331b0b78bf4155e5e30a54376f","features/Battle/zombie/models/infected.js":"7e41fb1cc64562d5e4032ae4bdf5b28655e3ab47f3d22db9f0ebb56599c53d47","features/Battle/zombie/survival.js":"ca3709f6cd630658112144395021a9a9ab8d39a34ef13ac7ce95db7669f2d5cb","features/Battle/zombie/mission.js":"2dbdcd3bbcb1d224574a08fbfb4d13232666adbae195a8e92e1ffc6aa805e304","features/Battle/shared/squad.js":"df3fec0fe22903ce4e28cc92704068ed98a1ddb7a739d94321247bb9441b21b7","features/Battle/shared/cinema.js":"4084be5137b4e505434fcb7a304f014437e3a6be93011bec357ed35965798c95","features/Battle/shared/atmosphere.js":"7b75e2e7124f48bdab8c199fb4437d5f7f533efb22b6feb00b90874fa652e61e","features/Battle/shared/tactical.js":"4bc2fc90e3b5d4e213f158cebf8872ef1fd42a6e9a8868a603bbcc1cba2c10a0","features/Battle/challenges.js":"a9df56490900a8a39d6f3370a8160f7f8e691c12c2083222dc803a1abbb39e81","features/vehicles/facadeDamage.js":"e406ba745e9a5fad7d08642f4908837ff1925fa5531da5d49df6d94b1eebcdd1","features/vehicles/particles.js":"03deb9174590b5628419fe8b75c40ed92d1f213ac2aa8289087c6e02e8f9b6a3","features/vehicles/vehicleDamage.js":"fe165b9dedaa252d6ddbf5fadd7359cc08d1da2a544c9ea19900dfec0473886b","features/avatars/neighbors.js":"6afc6be80c07fcee570c7ce6ef9966cd8f41b1fce3c2e69b5ac128be2ad88930","features/interiors/library.js":"1684b09fb0e7c57f2bbb6e85094a68295c2909adf62fd6af02a9bda17174e3d3","features/interiors/axes.js":"7ed1fd001e47bd5fb522451a20a420120f3a08af5744deff191cbad8ef477f51","features/interiors/stairs.js":"f4a308e987e62970f2f7a3c1b12a107fd4c648d12b31dc0f538d7226cf938a65","features/interiors/structure.js":"ce28f89a2172e48e286136e7f8a9df39410710d24f5a8f7c5f38ffc0cfb27f58","features/vehicles/trafficHits.js":"52208ce051ee5eb0a053e104dc9634557b1e577c075ba0a0977b3ec6ae2dae53","features/wildlife/models.js":"c49306a57e1c8990b699c9a39f9f8be667ff35af460665fa7d6c44f7e0ace3f6","features/avatars/details.js":"c4b5b775d8f88b62099f51ac0115b035189b65d051b72bd9e9008fabd28c47fe","features/rendering/facadeShadow.js":"75f0dffe881125c56cbfefa611ac66be0aee0586ba99b17db8a31f163fb42d7d","features/rendering/fps.js":"2ec7f634a9b40904ec7f0fb5093ca53bb365644244c7355f657b98065defefe4","features/settings/watchdog.js":"019702bff6a99fecb77e716586c1c2e92d0e733da9aaf22f0c3f8b233612487b","features/settings/queue.js":"14cecc1a0341e9fcd66904c7517efe90c8d514f7531e8f0e66d269b47304805e","features/fishing/line.js":"321cdb9361b2bb3d5577a702dc13e20c139266c4c3e91f43d8eb57edf3813692","features/fishing/casting.js":"98fa235fc7d8b1ae15374777be918bb761c4c659f74961b5b616dd582ee01e77","features/fishing/species.js":"37640affec2819edb3b261cce732f3db993ced3f61ca042a07ac10f7724f5db5","features/fishing/rod.js":"32d0abb5664d8e31221bf6e23f1e9a1608e1ed92dfda0ee712d26a15afb98de4","features/fishing/reel.js":"f2a855f123329a0e18c136d4c513260851980372054a1cf1aadda802b79c8c0c","features/fishing/catch.js":"89e74e262a1e548dcf1ce24f247967587f4253a6e90170ccb2c9b09ba37a7499","features/vehicles/impacts.js":"af33fdc5a81dd1c9a472be077335036192d8dffaa3b3979410712c8f5e74752d","features/vehicles/projectiles.js":"b684714d6f6a35d06d5719a33beaf257940b1e825204b39843db24980656d947","features/audio/effects.js":"9a89fd48e66fbb0ae63ae1734e560cb9cdd00c29101940cc98bf6532b4e0e543","features/audio/engine.js":"53e8487c1dab5cda10d71728b8aa3a1ae3f7176cdf7e6ba45e830d054eb892af","features/vehicles/aircraft.js":"ac6ada53b7d3a77ece1a2f98500f661bfc9086b6bc49195a696355ccfba6017c","features/vehicles/models.js":"4ac9c0fbdca12bcafc4d1bf06bb0919ecf2dff513ac94a7652fb1fd0fed5771c","features/equipment/models.js":"591ea731f1348d319906830e6a5cf87d8a6cf09c66f50eed9e1637c9d2ba4cc7","features/map/labels.js":"84e9e18ee6a7969714296886970e9553a839a9bacfb553cfc4f4fa1648ae1d05","features/environment/lamps.js":"445079bf2a79398a7a6d09b458758599fae6e82d38127607fb0bbd92c2431171","features/environment/snow.js":"92f45bb4af9ffcf30004300dc9263727e0a7bdcad4f7209feec7920e8b9137e7","features/rendering/post.js":"f6e1671e86f8bba23592969e6bbec12035bd7b64ebf67d874da4c47ea6d1daca","features/park/bridges.js":"1e73ce935f6425fdc6a13a02d35cfd9dfc6d4551f9276edca123e376b9407b19","features/park/gardens.js":"418ed2ef2eee15502c10b47c3d66f50ebfbce065132d041d3a9f22b977814135","features/terrain/roadMarkings.js":"cd08ff7412c3ffe6e7686d35659c5247f5b906f42de90983a40c278e73bb4bdf","features/vegetation/canopy.js":"a41ad18cd0027e2c979ae73cb5dd71769e6948110f9ed53bb838ad0bf9a6af31","features/vegetation/canopyTexture.js":"9c6d8883011a95b9ba6750219c8a575e793cf3724cf5ab45333c1cf108272718","features/vegetation/spring.js":"85d21cbf7a485d5563aee3dca0c96d8966a28c436a26d9e65e48a6db50dfaacb","features/vegetation/cypress.js":"028c183c027d6fed3876f59f50859a1d72ae9968a749ec35111146c2d4c9747e","features/vegetation/lakeside.js":"c1521a3833288c7b56bba938416a0ce3da3338107052eb5d3f0460fac9fed429","features/sports/ball.js":"e873e721f377fe9a928063b0413cdf4eecbbdb21e84dfcdaadd2c4f2b7f99b7c","features/sports/courts.js":"4ed52b5f7728206ea3ad14e680db2362def079e5b66fc4b554b3ca9c78c6fb51","features/sports/courtModels.js":"3ef5ca24feced3251b901c7de43e3c7f0d38e0ff0bc2301038a109d694a6bcb7","features/vegetation/placement.js":"948a216d2306c7f03590a24c664542e6f2ef43bf161a04a3e43738827e6e4a5b","features/streaming/decompress.js":"c84e5e54c76ee7cbdf50a19719ee7004496d5c1a2d3056dbd530072962cf211a","features/terrain/spatial.js":"4837d7142c081fb974be02ab01ef776978f3e774b94b7018aa14a2f830ccfda3","features/vegetation/willows.js":"0b8205d01fd02a0463fb99e9fcde3b06593054c513bbcde994f1c63d3b130df8","features/rendering/gpu.js":"453d775aa2606061fab56de05b4d9c9b776f96562893dd64a491f8a178a19520","features/wildlife/motion.js":"48c773db515ff173a0665142a2fef2edd2934c5f367697501016a433bf70c635","features/terrain/soil.js":"8948802b317c4115fd74c701fbd72f5977c6c03b15b60998b2b3a691e55a0610","features/streaming/modelParts.js":"377f9c85041bda48ff36894188f2df042f0f80cb68414eee84da4f6802e91c7d","features/streaming/baseMap.js":"cfc46bfcb14bd7a67cdf86c4e3baefaf0693dacb699bfd5bae98e1d960507320","features/streaming/zones87.js":"80e5b124b7ff6815f7ce781424d87bd3b30b65a1a1fe64d3eb6c92b364b4b15f","features/map/osm33.js":"536882bd57b4117cc40c312ddb462083db7bb737530e8df236cdce94c0926cd0","features/terrain/verge53.js":"7f46e4a7bbe24c2b0cc0d3cae06fbae19f20b52852215831b1bcbfa8c5b74739","features/terrain/bases48.js":"ff42ebb79c1e6142b68f4407d5c018fd2dfe7f765b6482eb64d986f278021bcc","features/terrain/levels48.js":"a4f9604248a273a2bec8f889a0c861746d1e22b7e2c54c26ed6e2da688026931","features/terrain/sports.js":"52af05fab6549fe0cbdda04a04be11996f30c9d3b8a39b17a7628b654579793f","features/map/northGate.js":"caf5e56ef63fe49128a3f933a70ca1fd8e2ab1125ecb2e03f916b644f3f1b454","features/camera/camera.js":"884d473f59b21568b7a85b97c57e284b32463875be30ae887803be9628b003f1","features/camera/selfie.js":"cc0ae5c2ecb2156f8f6b5475c5159db0d9e7b9250f0369a4c3f651bc9bbbbda1","features/avatars/milkfrog.js":"b51c034ecb74bf8f3725f4e7fa37aa31e1a70fd869b5f6a5bc40cd0d31af5991","vendor/OrbitControls.js":"b4621fee9358d0f18735289072b6bbb2eb995bfbd67dee99bd0059249f26c862","features/Battle/solo/scars.js":"1f5402b38f082640ba68f13a1622d5af99bcfa106829434787bcad511019ebb4","features/boats.js":"51c1afc1cfb7061f01746e28444340cd84cb771840262ab5800237d71ffc83fa","features/diving.js":"3e58224d975d1ed2f382b43cc870997c4d72674f4169dee7318962e122947f9e","main.js":"420abc4276afbd9a4b0630dc1f8652d174543fd2693b3038045f67ccb3e6423b"};
+  window.campusResources={"data/base/campus-1f70336c55bdf724.bin":12582912,"data/base/campus-7eae46eb5ab8bbf6.bin":12582912,"data/base/campus-e0b2b92152487f87.bin":12582912,"data/base/campus-eb1476eb8ca37563.bin":9120391,"data/navigation/marks.json":14589,"data/navigation/nav.json":732890,"data/navigation/routes.json":3017,"data/navigation/shots.json":12012,"data/navigation/site.json":1901825,"data/terrain/frontages99.json":91211,"data/terrain/height.bin":311416,"data/terrain/lanes30.json":93145,"data/vegetation/bloom98.bin":389496,"data/zones/trim-037bbb4be44db48d.bin":27502,"data/zones/trim-0a21e3fb5315b6f7.bin":39355,"data/zones/trim-0b054ae2e73ace6c.bin":4234,"data/zones/trim-141df1c043ef3d4e.bin":16691,"data/zones/trim-1bf4dad5a7d7f5e4.bin":15388,"data/zones/trim-29017f6bbcaf3dd4.bin":120800,"data/zones/trim-2a5de76cb754f801.bin":20866,"data/zones/trim-388d57102482c643.bin":35221,"data/zones/trim-3a335cdccf77ee10.bin":5300,"data/zones/trim-4135408d9adbe16e.bin":61931,"data/zones/trim-497a6e9249fe9a05.bin":39732,"data/zones/trim-4b80e277a0bdd7b9.bin":15621,"data/zones/trim-508c5491f7c6914d.bin":6715,"data/zones/trim-51cbf0652468e32c.bin":20207,"data/zones/trim-54d4cb2ab9a6c0dd.bin":24318,"data/zones/trim-59c4257ae532b9a3.bin":29771,"data/zones/trim-5a2e42c060ddce38.bin":5337,"data/zones/trim-5bad17337553dcf1.bin":2540,"data/zones/trim-5c789b7e8c4c01a1.bin":23810,"data/zones/trim-5cb7d3c3a6341164.bin":24785,"data/zones/trim-62dfa2df080b3765.bin":6516,"data/zones/trim-63dba2af1ece04d2.bin":21475,"data/zones/trim-6c8c746b1f03fe21.bin":37518,"data/zones/trim-6de1ca0af403b8ce.bin":6276,"data/zones/trim-6ff2c4671caa44b1.bin":66390,"data/zones/trim-7414ec56e02f002a.bin":32812,"data/zones/trim-75e076a920e2b7ff.bin":29124,"data/zones/trim-7b127c989815b0df.bin":21516,"data/zones/trim-84aa8020b36007d7.bin":1458,"data/zones/trim-859cd7fe8f00fe23.bin":9435,"data/zones/trim-897fa4f07a9ab47f.bin":17406,"data/zones/trim-9b2b45de4e998ee5.bin":49003,"data/zones/trim-af5dc646f31dd62b.bin":23853,"data/zones/trim-b7d3a8ccccf5c2ff.bin":22766,"data/zones/trim-b92158940ca3cc8b.bin":4452,"data/zones/trim-c5431babd6ec9beb.bin":11804,"data/zones/trim-c6a1dd8120518f4b.bin":8088,"data/zones/trim-d0ad3ef1e526596f.bin":2566,"data/zones/trim-d93c2997056b1547.bin":49367,"data/zones/trim-dcf78340984a5cfc.bin":35498,"data/zones/trim-de111066f6c5441f.bin":14473,"data/zones/trim-e50126004174cbcf.bin":31358,"data/zones/trim-e72d2f6bf2866381.bin":13361,"data/zones/trim-eee6b4c5f4865df8.bin":32689,"data/zones/trim-f0a1cb8cc01bf74b.bin":34212,"data/zones/trim-fe154e7c491a5d64.bin":17818,"data/zones/trim-fe531ad24137dcb6.bin":16055,"textures/buildings/clay_roof_tiles_02_arm.jpg":81606,"textures/buildings/clay_roof_tiles_02_diff.jpg":228871,"textures/buildings/clay_roof_tiles_02_nor_gl.jpg":139293,"textures/buildings/concrete_wall_007_arm.jpg":52458,"textures/buildings/concrete_wall_007_diff.jpg":111923,"textures/buildings/concrete_wall_007_nor_gl.jpg":28937,"textures/buildings/plastered_wall_02_arm.jpg":32498,"textures/buildings/plastered_wall_02_diff.jpg":52606,"textures/buildings/plastered_wall_02_nor_gl.jpg":86181,"textures/ui/campus-flight.jpg":755064,"textures/ui/profile-boy.png":48775,"textures/ui/profile-girl.png":50293,"textures/ui/profile-milkfrog.png":70786,"textures/vegetation/bark_brown_02_arm_1k.jpg":70856,"textures/vegetation/bark_brown_02_nor_gl_1k.jpg":107622,"textures/vegetation/bark_willow_arm_1k.jpg":74477,"textures/vegetation/bark_willow_nor_gl_1k.jpg":130875,"textures/vegetation/leafy_grass_arm_1k.jpg":66174,"textures/vegetation/leafy_grass_nor_gl_1k.jpg":116849,"textures/vegetation/meadow99.webp":575496};
+ }
  nameInput.value=saved?.name||suggestions[0];
- const offline=location.protocol==='file:';
- const folder=document.createElement('input');
- let offlineURL;
- if(offline){
-  folder.type='file';folder.webkitdirectory=true;folder.multiple=true;
-  const helper=document.createElement('script');
-  helper.src='./offline.js';document.head.append(helper);
-  document.getElementById('profileNote').textContent='离线模式 · 请选择本离线包中的 web 文件夹。浏览器可能提示“上传”，文件只在本机读取，无需联网。';
-  start.querySelector('span').textContent='选择 web 文件夹并进入';
-  folder.onchange=async()=>{
-   if(!folder.files.length)return;
-   start.disabled=true;
+ // Leave WebGL and scene setup until the player confirms a character.
+ function preloadMap(){
+  if(!window.Worker)return;
+  window.campusPreload=new Promise(resolve=>{
+   let worker;
+   const done=bytes=>{clearTimeout(timeout);worker?.terminate();resolve(bytes)};
+   const timeout=setTimeout(()=>done(null),90000);
    try{
-    if(!window.prepareCampusFiles)throw Error('请先完整解压离线包，再打开离线启动.html');
-    offlineURL=await window.prepareCampusFiles(folder.files);
-    start.disabled=false;form.requestSubmit()
-   }catch(error){
-    init.textContent=error.message;folder.value='';start.disabled=false
-   }
-  }
+    worker=new Worker('./web/features/streaming/baseMap.js?v=cfc46bfcb14b',{type:'module',name:'campus-base'});
+    worker.onerror=e=>{e.preventDefault();done(null)};
+    worker.onmessageerror=()=>done(null);
+    worker.onmessage=({data})=>{
+     if(data?.part){
+      const label=document.getElementById('loading');
+      if(box.hidden&&label)label.textContent='校园模型加载中 '+data.part+' / '+data.total;
+     }else done(data)
+    };
+    worker.postMessage(document.baseURI)
+   }catch{done(null)}
+  })
  }
  function loadCampus(){
+  if(fileMode&&!localModule)return;
 
   if(loaded)return;loaded=true;
-  const script=document.createElement('script');script.type='module';script.src=offlineURL||'./web/main.js?v=ddd2839989d8';script.dataset.campus='1';
-  const loading=document.getElementById('loading');
-  let watchdog,failedOnce=false;
-  function retry(message){
-   if(!loading?.isConnected)return;
-   const button=document.createElement('button');
-   button.type='button';button.textContent='重新加载';
-   button.style.cssText='margin-top:12px;padding:9px 20px;border:0;border-radius:18px;background:white;color:#123f40;cursor:pointer;font:inherit';
-   button.onclick=()=>location.reload();
-   loading.replaceChildren(message,button)
-  }
+  const script=document.createElement('script');script.type='module';script.src=localModule||'./web/main.js?v=420abc4276af';script.dataset.campus='1';
   function failed(){
-   if(failedOnce)return;
-   failedOnce=true;clearTimeout(watchdog);monitor.disconnect();
-   const msg=offline?'离线加载失败，请完整解压文件并使用支持 WebGL 2 的浏览器。':'加载未完成，请检查网络及 WebGL 2 支持后重试。';
-   init.textContent=msg;retry(msg)
+   const msg='加载未完成，请检查本地资源是否完整、浏览器是否支持 WebGL 2，刷新后重试。';
+   init.textContent=msg;
+   const loading=document.getElementById('loading');
+   if(loading)loading.textContent=msg;
   }
-  function watch(){
-   clearTimeout(watchdog);
-   watchdog=setTimeout(()=>{
-    monitor.disconnect();
-    retry('此步骤耗时较长，可继续等待或重新加载。');
-    monitor.observe(loading,{childList:true})
-   },30000)
-  }
-  const monitor=new MutationObserver(watch);
-  monitor.observe(loading,{childList:true});watch();
-  window.addEventListener('campus-ready',()=>{clearTimeout(watchdog);monitor.disconnect()},{once:true});
   script.onerror=failed;
   window.addEventListener('campus-load-error',failed);
   document.body.append(script)
  }
+ const choices=Array.from(form.querySelectorAll('#avatarOptions button'));
+ for(const image of preview.querySelectorAll('img'))image.decode?.().catch(()=>{});
  function render(){
-  preview.dataset.avatar=avatar;caption.textContent=labels[avatar][0]+' · '+labels[avatar][1];
-  document.querySelectorAll('#avatarOptions button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.avatar===avatar)));
+  if(preview.dataset.avatar!==avatar)preview.dataset.avatar=avatar;
+  const title=labels[avatar][0]+' · '+labels[avatar][1];
+  if(caption.textContent!==title)caption.textContent=title;
+  for(const b of choices){
+   const selected=String(b.dataset.avatar===avatar);
+   if(b.getAttribute('aria-pressed')!==selected)b.setAttribute('aria-pressed',selected)
+  }
   const name=nameInput.value.trim()||'待填写';
   init.textContent='初始化信息：角色 '+labels[avatar][0]+' · 昵称 '+name+' · '+(saved?'本机已保存':'等待确认');
   init.parentNode.classList.toggle('error',!nameInput.value.trim());
  }
- document.querySelectorAll('#avatarOptions button').forEach(b=>b.onclick=()=>{avatar=b.dataset.avatar;render()});
+ for(const b of choices)b.onclick=()=>{
+  if(avatar===b.dataset.avatar)return;
+  avatar=b.dataset.avatar;render()
+ };
  nameInput.oninput=render;
  document.getElementById('profileRandom').onclick=()=>{suggestion=(suggestion+1)%suggestions.length;nameInput.value=suggestions[suggestion];render();nameInput.focus()};
  form.onsubmit=e=>{
   e.preventDefault();const name=nameInput.value.trim();if(!name){init.textContent='初始化信息：请先填写昵称';init.parentNode.classList.add('error');nameInput.focus();return}
   
-  if(offline&&!offlineURL){folder.click();return}
+  if(fileMode&&!localModule){document.getElementById("offlineFiles").click();return}
   saved={name,avatar,initialized:true,at:Date.now()};try{localStorage.setItem(key,JSON.stringify(saved))}catch{}
   if(chip){chip.hidden=false;chip.dataset.avatar=avatar;chipText.textContent='已初始化 · '+labels[avatar][0]+' · '+name}
-  const ready=window.__campusReady===true;
-  init.textContent='初始化信息：'+labels[avatar][0]+' · '+name+' · 已完成'+(ready?'，正在返回校园':'，校园资源后台加载中');
-  start.querySelector('span').textContent=ready?'修改完成，正在返回校园…':'初始化完成，校园后台加载中…';start.disabled=true;box.classList.add('leaving');
-  setTimeout(()=>{
-   box.hidden=true;box.classList.remove('leaving');start.disabled=false;start.querySelector('span').textContent='进入校园总览';
-   if(loaded)window.dispatchEvent(new CustomEvent('huajiang:profile',{detail:saved}));else loadCampus()
-  },260)
+  box.hidden=true;start.disabled=false;
+  if(loaded)window.dispatchEvent(new CustomEvent('huajiang:profile',{detail:saved}));else loadCampus()
  };
- window.openProfileSetup=()=>{box.hidden=false;box.classList.remove('leaving');render();nameInput.focus()};
+ window.openProfileSetup=()=>{
+  if(!box.hidden||!window.__campusReady)return;
+  window.dispatchEvent(new Event('huajiang:selecting'));
+  start.querySelector('span').textContent='确认并返回校园';
+  box.hidden=false;render()
+ };
  window.readHuajiangProfile=()=>saved||JSON.parse(localStorage.getItem(key)||'null');
-  render();if(!offline)loadCampus()
+  if(fileMode){
+   render();
+   document.querySelectorAll('.profile-note a,button[onclick*="channel"]').forEach(el=>el.remove());
+   const files=document.getElementById('offlineFiles');
+   const notice=document.getElementById('localFileNotice');
+   notice.hidden=false;
+   document.getElementById('loading').hidden=true;
+   const next=start.querySelector('span');
+   next.textContent='选择 web 文件夹并进入校园';
+   files.onchange=async()=>{
+    if(!files.files.length)return;
+    start.disabled=true;
+    try{
+     localModule=await openCampusFolder(files.files);
+     notice.hidden=true;
+     next.textContent='进入校园总览';
+     document.getElementById('loading').hidden=false;
+     loadCampus();
+     form.onsubmit({preventDefault(){}});
+    }catch(err){document.getElementById('fileHint').textContent=err.message}
+    finally{files.value='';if(!localModule)start.disabled=false}
+   };
+  }else if(new URLSearchParams(location.search).has('skipLogin')){box.hidden=true;loadCampus()}else{render();requestAnimationFrame(()=>requestAnimationFrame(()=>{if(!loaded)preloadMap()}))}
 })();
 </script>
 </body></html>
