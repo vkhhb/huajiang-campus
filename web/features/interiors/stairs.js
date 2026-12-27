@@ -35,7 +35,7 @@ export function stepFloor(hall,x,y,transfer){
  const at=stairAt(hall,x,y);
  if(!at||at.t<=1e-6){
   const q=hall.track;hall.track=null;
-  if(q&&q.side===q.delta){const height=hall.level+q.delta*storey;transfer(q.delta);return height}
+  if(q&&q.side===q.delta){const height=hall.level+q.delta*(hall.rise??storey);transfer(q.delta);return height}
   return hall.level
  }
  const {s,u,t}=at;
@@ -44,7 +44,7 @@ export function stepFloor(hall,x,y,transfer){
  const n=Math.min(N,Math.ceil((t-1e-7)/run));
  const returning=q.side===q.delta;
 
- return hall.level+q.delta*(returning?2*N-n:n)*rise
+ return hall.level+q.delta*(returning?2*N-n:n)*(hall.rise??storey)/(2*N)
 }
 export function stairSites(outline,count,floor){
  // Ignore the short entrance extensions on the ground floor.

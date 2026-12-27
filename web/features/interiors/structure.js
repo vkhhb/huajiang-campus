@@ -1,5 +1,5 @@
 import * as T from '../../vendor/three.js';
-import {storey,stairSolids} from './stairs.js?v=f4a308e987e6';
+import {storey,stairSolids} from './stairs.js?v=a1e23c3b5271';
 
 // Use the actual triangulated upper face, including concavities and stair wells.
 function surface(geometry){
@@ -59,17 +59,19 @@ export function buildStructure(plan,slab,distance,gate){
   if(g.index)for(const i of g.index.array)indices.push(start+i);
   else for(let i=0;i<p.count;i++)indices.push(start+i)
  }
+ const rise=plan.rise??storey,k=rise/storey;
  for(let j=0;j<=plan.count;j++){
-  const level=plan.base+j*storey;
-  append(j&&j<plan.count?cut:base,0xd3cbbb,level);
+  const level=plan.base+j*rise;
+  if(j&&j<plan.count)append(cut,0xd3cbbb,level);
+  else if(!plan.eleven)append(base,0xd3cbbb,level);
   if(j===plan.count)break;
   for(const p of columns){
-   append(cube,0xeeeae2,level+storey/2,p,0,0,.48,storey,.48);
+   append(cube,0xeeeae2,level+rise/2,p,0,0,.48,rise,.48);
    append(cube,0x595755,level+.1,p,0,0,.56,.2,.56);
-   append(cube,0xcac5ba,level+storey-.5,p,0,0,.56,.22,.56)
+   append(cube,0xcac5ba,level+rise-.5,p,0,0,.56,.22,.56)
   }
   if(plan.stairs&&j+1<plan.count)for(const s of plan.stairs){
-   stairSolids((paint,u,y,z,w,h,d)=>append(cube,paint,level+y,s,u,z,w,h,d))
+   stairSolids((paint,u,y,z,w,h,d)=>append(cube,paint,level+y*k,s,u,z,w,h*k,d))
   }
  }
  base.dispose();cut.dispose();cube.dispose();

@@ -1,9 +1,9 @@
 import {makeCover} from './cover.js?v=5c2dd9eaa33c';
 import {makeTactics} from './tactics.js?v=ba6adc0a2d22';
 import {makeFleet} from './fleet.js?v=52723ee4a532';
-import {makeInteriors,sameSpace} from './interiors.js?v=cd66cb80ee94';
+import {makeInteriors,sameSpace} from './interiors.js?v=93cd27523075';
 import {makeField,makeZone,distance,bearing,offset,pick} from './field.js?v=19431e6d17fb';
-import {makeDisplay} from './display.js?v=0d2df156d8c0';
+import {makeDisplay} from './display.js?v=b8fdbedfa6a7';
 import {soldier} from '../war/models/soldier.js?v=cf9206df9dbb';
 
 export const soloMission={name:'花江突围',look:{grade:0}};
@@ -440,6 +440,11 @@ export function makeMatch({difficulty,run,units,scene,player,ground,controls,tac
  }
  return {
   ashore(){if(state.active&&!equip(state.active))state.pending=state.active},
+  crossWing(change){
+   const before=player();change();
+   const after=player();cover.indoor(!!after.room);tactics.door(before,after);
+   state.action=null;state.near=null
+  },
   passage(id){
    const r=state.rooms.find(q=>q.id===id&&q.dining);
    if(r&&!state.done&&!state.open&&flight.phase==='ground')use('KeyT',r)

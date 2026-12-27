@@ -2,13 +2,14 @@ import {distance,bearing,offset} from './field.js?v=19431e6d17fb';
 
 // The simulation only needs the walkable route. Interior meshes are streamed
 // by the campus when the player enters, never once per bot.
-export function buildings({db,site,isTeachingHall,diningPlans,foodDoors,contour,fromSite,storey,residences},field){
+export function buildings({db,site,isTeachingHall,diningPlans,foodDoors,contour,fromSite,storey,residences,schoolStructures},field){
  const rooms=[];
  const pt=([x,y])=>({x,y});
  for(const row of db){
   const id=row[8],dining=diningPlans[id],library=id==='r10058079',axis=site.halls[id];
   if(!library&&!dining&&(!axis||!site.doors[id]))continue;
-  const base=library?1.58:contour(row[1],row[2])+(dining?.56:.52);
+  const model=schoolStructures?.get(id);
+  const base=model?.base??(library?1.58:contour(row[1],row[2])+(dining?.56:.52));
   let path,door;
   if(library){
    door={x:270,y:175};path=[[254,175],[246,175],[246,194],[233,194]]
@@ -47,7 +48,7 @@ export function buildings({db,site,isTeachingHall,diningPlans,foodDoors,contour,
    floors:Math.max(1,isTeachingHall(id)||dining||library?row[7]||1:Math.min(row[7]||1,3)),stock:[],
    at(s,floor=1){
     const v=segments.find(q=>s<=q.end)||segments.at(-1);
-    return {...offset(v.a,v.angle,s-v.start),angle:v.angle,h:base+(floor-1)*storey}
+    return {...offset(v.a,v.angle,s-v.start),angle:v.angle,h:base+(floor-1)*(model?.rise??storey)}
    }
   };
   rooms.push(room)
