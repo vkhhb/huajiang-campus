@@ -18,7 +18,7 @@ export function createWatchdog({ready,recovered,timeout=3000,settle=2400}){
   if(!pending||id!==pending.id)return;
   if(document.hidden){clear();return}
   const now=performance.now();
-  if(now-pending.beat>=timeout){
+  if(now-pending.beat>=pending.timeout){
    const {undo,label}=pending;
    clear();busy=true;
    try{undo();recovered(label)}
@@ -30,7 +30,7 @@ export function createWatchdog({ready,recovered,timeout=3000,settle=2400}){
   pending.beat=now;
   if(now-pending.start>=settle){clear();return}
   if(worker&&now-lastSent>250){
-   lastSent=now;worker.postMessage({id,timeout})
+   lastSent=now;worker.postMessage({id,timeout:pending.timeout})
   }
  }
  function start(){
@@ -45,12 +45,12 @@ export function createWatchdog({ready,recovered,timeout=3000,settle=2400}){
  document.addEventListener('visibilitychange',clear);
  window.addEventListener('pagehide',()=>{clear();worker?.terminate();worker=null});
  return {
-  arm(label,undo){
+  arm(label,undo,limit=timeout){
    if(busy||!ready()||document.hidden)return;
    if(!worker&&!serial)start();
    const now=performance.now(),id=++serial;
-   pending={id,label,undo,start:now,beat:now};
-   lastSent=now;worker?.postMessage({id,timeout});
+   pending={id,label,undo,start:now,beat:now,timeout:limit};
+   lastSent=now;worker?.postMessage({id,timeout:limit});
    // Also catch a stopped animation loop or a browser blocking blob workers.
    if(!timer)timer=setInterval(()=>{if(pending)check(pending.id)},250)
   },

@@ -1,6 +1,6 @@
 import * as T from '../../vendor/three.js';
 
-import {makeMatch,soloMission} from './solo/match.js?v=ca4f5edf8e71';
+import {makeMatch,soloMission} from './solo/match.js?v=5fd880d7fb45';
 import {soldierTip} from '../equipment/armory.js?v=50a92ae71d97';
 import {makeLoadout} from './war/models/loadout.js?v=a9fe0ae70835';
 import {war} from './war/mission.js?v=0162bd014e53';

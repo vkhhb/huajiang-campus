@@ -56,7 +56,7 @@ function contactTexture(){
 
 export function readingRoom({h,n,level,batch,part,origin,finish,box,block,labelSign,ceiling}){
  const shadeMap=h.shadeMap??=contactTexture();
- const shadows=batch(new T.PlaneGeometry(),260,new T.MeshBasicMaterial({map:shadeMap,transparent:true,depthWrite:false,opacity:.48}));
+ const shadows=batch(new T.PlaneGeometry(),360,new T.MeshBasicMaterial({map:shadeMap,transparent:true,depthWrite:false,opacity:.48}));
  const shade=(x,y,w,d)=>part(shadows,0x292323,x,.009,-y,w,d,1,-Math.PI/2);
  const trim=batch(new T.BoxGeometry(),7200,new T.MeshStandardMaterial({roughness:.44,emissive:0x191514}));
  const tubes=batch(new T.CylinderGeometry(1,1,1,16),1400,new T.MeshStandardMaterial({metalness:.27,roughness:.32,emissive:0x1c1e20}));
@@ -67,9 +67,10 @@ export function readingRoom({h,n,level,batch,part,origin,finish,box,block,labelS
  const detail=(color,x,y,z,w,H,d)=>part(trim,color,x,z,-y,w,H,d);
  const post=(color,x,y,z,r,H)=>part(tubes,color,x,z,-y,r,H,r);
  const red=0x843829,brown=0x632920,cream=0xdad6c9,metal=0x929da2,dark=0x253039;
+ const racks=[];
  let seq=0;
  function shelf(x,y,key){
-  block(x,y,.84,6.6);shade(x,y,2.2,9.8);
+  racks.push([x,y]);block(x,y,.84,6.6);shade(x,y,2.2,9.8);
   box(0x66574d,x,y,1.03,.048,1.94,6.53);
   box(brown,x,y,.08,.79,.16,6.59);
   box(brown,x,y,2.05,.84,.075,6.64);
@@ -133,7 +134,7 @@ export function readingRoom({h,n,level,batch,part,origin,finish,box,block,labelS
   }
  }
  function booth(y,i){
-  const x=232;
+  const x=233;
   // The east entrance has a 1.3 m clear opening, including the jamb.
   function wall(x,y,w,d){block(x,y,w,d);box(cream,x,y,1.46,w,2.92,d)}
   wall(x-1.7,y,.12,3.74);
@@ -166,30 +167,31 @@ export function readingRoom({h,n,level,batch,part,origin,finish,box,block,labelS
  }
  function ceilingGrid(){
   const z=ceiling;
-  for(const y of [144,206]){
-   // Recessed strip lighting alternates with slats over the timber desks.
-   detail(0x353637,229,y,z-.02,27,.036,18);
-   for(let j=0;j<120;j++){
-    const x=215.6+j*.225;
+  for(const y of [139,208]){
+   detail(0x353637,246,y,z-.02,18,.036,25);
+   for(let j=0;j<80;j++){
+    const x=237.1+j*.225;
     if(j%21===9)continue;
-    detail(0xc5bfb2,x,y,z-.106,.139,.147,18)
+    detail(0xc5bfb2,x,y,z-.106,.139,.147,25)
    }
-   for(let j=9;j<120;j+=21)for(let k=-7;k<=7;k+=3.5)
-    part(lights,0xfffceb,215.6+j*.225,z-.161,-y-k,.199,.032,1.24);
-   for(const k of [-9,0,9])detail(0x5a5855,229,y+k,z-.141,27.1,.181,.1);
-   for(let x=188;x<215;x+=4.4)for(let k=-8;k<=8;k+=4){
-    detail(0x808383,x,y+k,z-.047,.832,.078,.767);
-    for(const t of [-1,0,1])part(lights,0xf7fbff,x+t*.258,z-.093,-y-k,.156,.027,.681)
-   }
+   for(let j=9;j<80;j+=21)for(let k=-10;k<=10;k+=4)
+    part(lights,0xfffceb,237.1+j*.225,z-.161,-y-k,.199,.032,1.24);
+   for(const k of [-12,0,12])detail(0x5a5855,246,y+k,z-.141,18,.181,.1)
   }
-  for(let x=229;x<265;x+=4.2)for(let y=155;y<197;y+=4.2){
+  for(const [x,y] of racks)for(const k of [-2,2]){
+   detail(0x808383,x,y+k,z-.047,.832,.078,.767);
+   for(const t of [-1,0,1])part(lights,0xf7fbff,x+t*.258,z-.093,-y-k,.156,.027,.681)
+  }
+  for(const x of [150,156,162])for(let y=161;y<190;y+=4.2)
+   part(lights,0xfff7e8,x,z-.065,-y,.382,.065,1.26);
+  for(let x=235;x<262;x+=4.2)for(let y=155;y<197;y+=4.2){
    if(Math.abs(x-240)<4&&Math.abs(y-174)<2)continue;
    post(dark,x,y,z-.034,.158,.061);part(spots,0xfff7e8,x,z-.07,-y,.125,.024,.125)
   }
  }
  function windows(){
   for(const y of [159,166,182,189]){
-   const x=y>185?261:262;
+   const x=(n===1?258.7:262)-(y>185?.45:0);
    if(n<3)desk(x,y,false,true);
    else{
     block(x,y,2.55,1.36);
@@ -203,11 +205,11 @@ export function readingRoom({h,n,level,batch,part,origin,finish,box,block,labelS
   // Glazed balustrade backing on the north side of the open flight.
   for(let i=0;i<4;i++){
    const x=237.525+i*1.65;
-   part(panes,0x9bbfce,x,ceiling/2,-175.205,1.61,ceiling,.034);
-   detail(cream,x-.825,175.205,ceiling/2,.071,ceiling,.088);
-   detail(cream,x,175.205,2.36,1.65,.059,.088)
+   part(panes,0x9bbfce,x,ceiling/2,-176.295,1.61,ceiling,.034);
+   detail(cream,x-.825,176.295,ceiling/2,.071,ceiling,.088);
+   detail(cream,x,176.295,2.36,1.65,.059,.088)
   }
-  detail(cream,243.3,175.205,ceiling/2,.071,ceiling,.088);
+  detail(cream,243.3,176.295,ceiling/2,.071,ceiling,.088);
   for(const m of [trim,panes,lights,spots,tubes,shadows,...rows]){
    m.name='图书馆 · '+n+'F 阅览室细节';m.userData.libraryDecor=true;
    finish(m);m.castShadow=false

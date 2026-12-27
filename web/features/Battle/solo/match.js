@@ -1,9 +1,9 @@
 import {makeCover} from './cover.js?v=5c2dd9eaa33c';
 import {makeTactics} from './tactics.js?v=ba6adc0a2d22';
 import {makeFleet} from './fleet.js?v=52723ee4a532';
-import {makeInteriors,sameSpace} from './interiors.js?v=93cd27523075';
+import {makeInteriors,sameSpace} from './interiors.js?v=38e9fccc595d';
 import {makeField,makeZone,distance,bearing,offset,pick} from './field.js?v=19431e6d17fb';
-import {makeDisplay} from './display.js?v=b8fdbedfa6a7';
+import {makeDisplay} from './display.js?v=0b051ceedcd5';
 import {soldier} from '../war/models/soldier.js?v=cf9206df9dbb';
 
 export const soloMission={name:'花江突围',look:{grade:0}};

@@ -2,25 +2,26 @@ import {teammateMarker,teammatePose} from './features/Battle/shared/models/teamm
 import {guns,scoped} from './features/equipment/weapons.js?v=b5b4be346bc5';
 import {muzzle,isRifle,isGun,holdGun,previewArms,tagArms,viewWeapon} from './features/equipment/armory.js?v=50a92ae71d97';
 import {makeMouseLook} from './features/Battle/shared/mouseLook.js?v=da9ab40d36ea';
-import {buildings} from './features/Battle/solo/interiors.js?v=93cd27523075';
-import {makeModes} from './features/Battle/challenges.js?v=169c5b244042';
+import {buildings} from './features/Battle/solo/interiors.js?v=38e9fccc595d';
+import {makeModes} from './features/Battle/challenges.js?v=e310024e20fe';
 import {registerFacadeDetail,hasFacadeDamage,fracture,tickSurfaces,blastFacade,setDamageSession,opening} from './features/vehicles/facadeDamage.js?v=e406ba745e9a';
 import {hurtVehicle,tickVehicles} from './features/vehicles/vehicleDamage.js?v=fe165b9dedaa';
 import {makeNeighbors,hallWalkers} from './features/avatars/neighbors.js?v=6afc6be80c07';
 import {librarian} from './features/interiors/librarian.js?v=2de37e1219cc';
-import {readingRoom} from './features/interiors/library.js?v=1684b09fb0e7';
+import {court,libraryLayout,libraryRise,libraryStair,libraryShell,glazing,plaza} from './features/interiors/libraryPlan.js?v=60a94f251870';
+import {readingRoom} from './features/interiors/library.js?v=b543f23ca150';
 import {buildStructure} from './features/interiors/structure.js?v=031832fbf939';
 import {bindWindows} from './features/interiors/facade.js?v=72b3baf046d0';
 import {schoolWindows} from './features/interiors/windows.js?v=90ac09c5480e';
 import {planRooms,roomSpace,teachingLayout} from './features/interiors/classrooms.js?v=978014ed9628';
-import * as Eleven from './features/interiors/eleven.js?v=acff5f15eae8';
+import * as Eleven from './features/interiors/eleven.js?v=023355002039';
 import {installAxes,stairSites,makeStair,canStep,stepFloor,stairAt,gallery,storey} from './features/interiors/stairs.js?v=a1e23c3b5271';
 import {hitTraffic,addScorch} from './features/vehicles/trafficHits.js?v=52208ce051ee';
 import {lakeModels} from './features/wildlife/models.js?v=c49306a57e1c';
 import {dressStudent,studentFace} from './features/avatars/details.js?v=c4b5b775d8f8';
 import {alignFacadeShadow} from './features/rendering/facadeShadow.js?v=75f0dffe8811';
 import {frameMeter} from './features/rendering/fps.js?v=2ec7f634a9b4';
-import {createWatchdog} from './features/settings/watchdog.js?v=019702bff6a9';
+import {createWatchdog} from './features/settings/watchdog.js?v=541c0b651b57';
 import {afterInput} from './features/settings/queue.js?v=14cecc1a0341';
 import {drawCast74Impl} from './features/fishing/line.js?v=321cdb9361b2';
 import {fish74Impl} from './features/fishing/casting.js?v=98fa235fc7d8';
@@ -56,7 +57,7 @@ import {willowFrame29,willowSprig29,willowArrays29} from './features/vegetation/
 import {tileIndex,compactGrass,middleScale} from './features/rendering/gpu.js?v=453d775aa260';
 import {animalStep74} from './features/wildlife/motion.js?v=48c773db515f';
 import {createSoilIndex} from './features/terrain/soil.js?v=8948802b317c';
-import {readBase} from './features/streaming/baseMap.js?v=cfc46bfcb14b';
+import {readBase} from './features/streaming/baseMap.js?v=31c823e8b8ea';
 import {zones87} from './features/streaming/zones87.js?v=80e5b124b7ff';
 import {osm33} from './features/map/osm33.js?v=536882bd57b4';
 import {verge53} from './features/terrain/verge53.js?v=7f46e4a7bbe2';
@@ -87,9 +88,10 @@ let campusBytes=Promise.resolve(window.campusPreload).then(bytes=>bytes||readBas
 }));
 delete window.campusPreload;
 campusBytes.catch(()=>window.dispatchEvent(new Event('campus-load-error')));
-const [campusMarks,campusNav,streetRoutes,sceneData]=await Promise.all(
- ['marks','nav','routes','site'].map(key=>getFile('./web/data/navigation/'+key+'.json'))
-);
+const [campusMarks,campusNav,streetRoutes,sceneData,savedShots,terrainBytes]=await Promise.all([
+ ...['marks','nav','routes','site','shots'].map(key=>getFile('./web/data/navigation/'+key+'.json')),
+ getFile('./web/data/terrain/height.bin','arrayBuffer')
+]);
 const $=n=>document.getElementById(n),V=T.Vector3;
 let hardwareProfile={tier:1,label:'标准均衡',gpu:'检测中',cores:navigator.hardwareConcurrency||4,memory:navigator.deviceMemory||0};
 function detectHardware(renderer){
@@ -106,7 +108,6 @@ function detectHardware(renderer){
  return {tier,label:tier===2?'高性能':tier===0?'轻量适配':'标准均衡',gpu,cores,memory,maxTexture,software}
 }
 function hardwareSummary(){return {...hardwareProfile,walkQuality,pixelRatio:r?.getPixelRatio?.()||0,buffer:r?[r.domElement.width,r.domElement.height]:[]}}
-const savedShots=await getFile('./web/data/navigation/shots.json');
 const buildingRegister=campusMarks.filter(d=>d[0]!=='附属用房 · 8');
 const db=buildingRegister.slice();
 const landmarks=[['思援湖',-70,202,0,280],['思进湖',-70,-140,0,230],['相思湖',426,177,0,215],['思贤湖',205,-279,0,206],['思齐湖',212,-670,0,190],['正德广场',307,294,1,170],['花江运动区',108,707,1,180],['紫荆花大道',-458.66,275.69,6.7,554],['食堂背面',64,557,6,30],['图书馆侧景',265,175,8,35],['图书馆一楼',217,175,3,55],['孔子雕像',306,208,7,4],['A区宿舍',-164,644,22,121],['B区宿舍',-124,858,22,210],['C区宿舍',158,842,22,210],['D区宿舍',-689,11,22,170],['F区宿舍',-535,-361,22,148],['食堂路口',34,459,6,165],['食堂正门',64,515,8,37],['食堂左通道',61,515,4,12],['食堂右通道',67,515,4,12],['慧谷湖畔',-118,266,3,220],['花江慧谷',-227,384,18,140],['图书馆东门花园',317,172,3,108],['花江智慧谷',-796,-734,23,265],['彩虹大道',-186,105,1,170],['南门',310,-804,10.7,40],['西门',-623,-808,10,90],['北门',-5,863,10,85],['南2门',6,-724,10,80],['东门',732,771,10,85],['花江桥',636.8,790.5,7,74],['花江步道',603,725,1,68],['迎宾桥',309,-260,1,92],['思援桥',-65,214,2,98],['思齐湖运动区',62,-680,1,170],['国防生训练场',563,261,1,130],['相思湖畔林荫道',496,217,3,100],['体育馆用地（示意）',-373,-156,0,235],['师生情广场',400,-358,1,160],['游泳池',561,84,1,126],['思援湖运动区',-308,66,1,235],['润苑',-697,-35,22,260],['泾苑',-163,650,21,150],['清苑',-142,850,21,180],['淑苑',159,818,21,200],['溶苑',-561,-307,21,210]];
@@ -278,6 +279,10 @@ async function decode(region){
   return !region&&view.buffer===buf?view.slice():view
  }
  if(!region){
+  Eleven.indexGalleries(g,rawArray);
+  navData.trunks=navData.trunks.filter(([x,y])=>!Eleven.onGallery(x,y));
+  navData.canopies=navData.canopies.filter(([x,,z])=>!Eleven.onGallery(x,-z));
+  trunkBins=null;
   alignGate33(g,rawArray);extra=southStreetTrees(g,rawArray);rootReport=seatTrees(g,arr);
   lakeStreetTrees(g,arr,extra);plantCanteen56(g,arr,extra);shapeBauhinia(g,arr);climate.frame29=willowFrame29(g,arr)
  }
@@ -404,7 +409,7 @@ function note(d){
  if(name.includes('主席台'))v='<small>花江运动区 · 田径场西侧</small><div>两侧为无座椅的阶梯看台</div>';
  if(places.has(name))v='<small>位置与尺寸按现有资料估算。</small><div>'+(name.endsWith('长椅')?'按 G 进入，靠近长椅按 R 坐下，再按 R 起身。':name.endsWith('台阶')?'面向 21、22 栋，左侧台阶，右侧坡道。':'按 G 进入校园。')+'</div>';
  if(name==='图书馆')v+='<small>正门保留台阶，按 G 后按住 W 即可进入一楼。</small>';
- if(name==='图书馆一楼')v='<small>中庭与玻璃幕墙参考照片，阅览区布局为估算。按 G 即可在一楼活动。</small>';
+ if(name==='图书馆一楼')v='<small>五层三角环廊围绕露天广场。东门直行上楼，绕过楼梯进入广场。</small>';
  if(name=='紫荆路')v='<small>紫荆路 · 球类馆至润苑路口<br>花期场景为示意。</small>';
  if(name.endsWith('区宿舍'))v='<small>按照片区分宿舍外观，分区与楼号对应为估算。</small>';
  if(name=='孔子雕像')v='<small>图书馆前 · 正德广场中轴<br>依据照片塑形，高度与基座尺寸为估算。</small>';
@@ -2096,7 +2101,7 @@ function atmosphere(now){
  weatherFrame(now)
 }
 
-const site=sceneData,levels=new Uint8Array(await getFile("./web/data/terrain/height.bin","arrayBuffer"));
+const site=sceneData,levels=new Uint8Array(terrainBytes);
 site.field=null;
 const incline=-.741;
 function sourceContour33(x,y){
@@ -2348,6 +2353,7 @@ function attachInstances(n,b,mat,arr){
   const tp=new Float32Array(N*3),tq=new Float32Array(N*4),ts=new Float32Array(N*3);
   for(let j=0;j<N;j++){
    if(s[j*3]===0&&s[j*3+1]===0&&s[j*3+2]===0)continue;
+   if(tree&&Eleven.onGallery(p[j*3],-p[j*3+2]))continue;
    tp.set(p.subarray(j*3,j*3+3),out*3);
    tq.set(q.subarray(j*4,j*4+4),out*4);
    ts.set(s.subarray(j*3,j*3+3),out*3);out++
@@ -4147,10 +4153,11 @@ function clearBody(x,y,h,radius,clearance=0){
  return true
 }
 function canMoveTo(x,y){
- if(challenges.solo&&!hall&&(challenges.solo.cover.blocked(x,y)||residenceAt(x,y)))return false;
+ if(challenges.solo&&!hall&&challenges.solo.cover.blocked(x,y))return false;
  if(kit76.roof)return !collision76(new V(px,ground+air,-py),x-px,py-y,.19);if(obstacle32(x,y))return false;
  if(hall&&(!hall.eleven||hall.floor>1||hall.track||hall.structure.supports(x,y,1)))return indoorSpace(x,y);
- if(!riding&&!driving&&!linkFloor&&!aboard&&!shore74.wet&&(doorAtDining(x,y)||residenceAt(x,y)))return true;
+ if(!riding&&!driving&&!linkFloor&&!aboard&&!shore74.wet&&(doorAtDining(x,y)||residenceAt(x,y)||
+  x>265.3&&x<267.4&&Math.abs(y-175)<2.1&&ground<2.6))return true;
  if(linkFloor)return onLink(x,y);
  const crossing=cross74(x,y);if(crossing!==undefined)return crossing;
  const h=supportedHeight(x,y);
@@ -4262,6 +4269,7 @@ function deckHeight(x,y,bin=collisionTiles.get(collisionKey(x,y))){
  }
  if(x>-70&&x< -45&&y>919&&y<944){const [u,v]=alleyPosition33(x,y);if(Math.abs(u)<4.01&&v>=-.05&&v<18.7)return 2.315}
  if(!bin)return;
+ if(x>139&&x<216&&y> -32&&y<66&&Eleven.onGallery(x,y))return Eleven.lobby;
  let result=-Infinity;
  for(const f of bin.decks){
   const dx=x-f[0],dy=y-f[1],a=(dx*f[5]-dy*f[4])*f[6],b=(dy*f[2]-dx*f[3])*f[6];
@@ -4963,41 +4971,38 @@ function thresholdHeight(x,y){
   return door.level-door.rise*Math.floor(clamp((t-1.08)/door.run,0,door.steps))
  }
 }
-// The procedural facades are instanced separately from the shell. Only bake
-// boxes touching a portal, keeping every other window in its original batch.
-
+// All on-foot door crossings use the same threshold in both modes. Notify
+// the match only once, when the player actually changes indoor space.
+function crossDoor(change){
+ if(challenges.solo)challenges.solo.crossWing(change);else change()
+}
 function throughDoor(x,y){
- if(!hall||hall.dining)walkDining(x,y);
- if(riding||linkFloor||resting||hall?.dining||hall?.flight||hall?.track||hall?.library||hall&&hall.floor!==1)return;
+ if(riding||driving||linkFloor||resting||aboard||hall?.flight||hall?.track||hall?.eleven||hall&&hall.floor!==1)return;
+ if(hall?.dining||!hall&&doorAtDining(x,y))return walkDining(x,y);
+ if(Math.abs(y-175)<2.1){
+  if(!hall&&x>265.3&&x<=266.43&&ground<2.6)return crossDoor(()=>enterLibrary(!!challenges.solo,true));
+  if(hall?.library&&x>=266.63)return crossDoor(()=>{
+   clearHall();place='图书馆东门';ground=supportedHeight(x,y);refreshHud()
+  })
+ }
+ if(hall?.library)return;
  const front=entry89(x,y);
  if(front&&Math.abs(front.u)<front.d.width-.62){
   const {d,t}=front;
-  if(!hall&&t>=-.47&&t<=1.2){
-   const back=point89(d,0,-d.end-.15);
-   buildHall(d.row,1);hall.back=[...back,d.a+Math.PI,place];ground=hall.level;return
-  }
-  if(hall?.row===d.row&&t<-.60){clearHall();place=d.name;ground=rise89(d,t);return}
+  if(!hall&&t>=-.47&&t<=1.2)return crossDoor(()=>{
+   buildHall(d.row,1);hall.back=[...point89(d,0,-d.end-.15),d.a+Math.PI,place];ground=hall.level
+  });
+  if(hall?.row===d.row&&t<-.60)return crossDoor(()=>{clearHall();place=d.name;ground=rise89(d,t)})
  }
- for(const door of entries){
-  const {x:X,y:Y,a,row}=door;
+ for(const {x:X,y:Y,a,row} of entries){
   if(hall&&hall.row!==row||Math.abs(x-X)>3||Math.abs(y-Y)>3)continue;
   const [u,t]=relative(x,y,X,Y,a);
   if(Math.abs(u)>.84||t< -1.6||t>2.4)continue;
-  if(residences.has(row[8])){
-   if(!hall&&t<=.12&&t>-.65){
-    buildHall(row,1);hall.back=[...fromSite(X,Y,a,0,3.22),a,row[0]];ground=hall.level;return
-   }
-   if(hall?.dorm&&t>.19){clearHall();place=row[0];ground=supportedHeight(x,y);return}
-   continue
-  }
-  const outward=Math.cos(yaw-a);
-  if(hall&&t>.94&&outward>0){
-   clearHall();place=row[0];ground=supportedHeight(x,y);return
-  }
-  if(!hall&&t<.85&&outward<0){
-   const back=fromSite(X,Y,a,0,1.65);
-   buildHall(row,1);hall.back=[...back,a,place];ground=hall.level;return
-  }
+  const dorm=residences.has(row[8]);
+  if(hall&&t>(dorm?.19:.94))return crossDoor(()=>{clearHall();place=row[0];ground=supportedHeight(x,y)});
+  if(!hall&&(dorm?t<=.12&&t>-.65:t<.85))return crossDoor(()=>{
+   buildHall(row,1);hall.back=[...fromSite(X,Y,a,0,dorm?3.22:1.65),a,row[0]];ground=hall.level
+  })
  }
 }
 function pastDormEnd(x,y,pad){
@@ -5037,8 +5042,10 @@ function hallDistance(x,y,path){
 }
 function clearHall(){
  if(!hall)return;
- hall.librarian?.dispose();
- if(hall.library)lastEye.setScalar(Infinity);
+ if(hall.library){
+  hall.librarian.update(0,px,py,false,true);hall=null;lastEye.setScalar(Infinity);
+  lobbyBatch.visible=true;$('storeys').hidden=true;return
+ }
  if(hall.structure&&!hall.eleven)scene.remove(hall.structure.frame);
  for(const [obj,mask] of hall.shells||[])obj.layers.mask=mask;
  const resources=new Set();
@@ -5129,7 +5136,7 @@ function railBatch(capacity){
  return tube
 }
 function libraryFlight(plan,floor,b,level){
- const L=flightRun/2,run=flightRun/risers,rise=hallRise/risers;
+ const hallRise=plan.rise,L=flightRun/2,run=flightRun/risers,rise=hallRise/risers;
  const rail=railBatch(96),steel=0x9da7ae,stone=0xcac5bb;
  const endpoints=[-.17,2.35];
  if(floor<plan.count){
@@ -5153,14 +5160,25 @@ function libraryFlight(plan,floor,b,level){
   if(floor===plan.count)for(const h of [.22,.42,.62,.82,1.04])rail(steel,h>1?.038:.012,[-L,h,.17],[-L,h,-2.35])
  }
  rail.finish();
- // The upper landing remains visible from the lower flight.
- origin(235.73,173.91,-Math.PI/2,level);
- for(const x of [-.756,.756])part(b,steel,x,3.313,0,.015,.504,.015);
- part(b,0xecebe5,0,2.882,0,2.28,.496,.068);
- part(b,0x244568,-.882,2.882,.041,.522,.496,.028);
- part(b,0x407eab,.262,2.651,.041,1.756,.036,.028);
- labelSign(floor+'F',-.881,2.868,.061,.428,.26,'#ffffff');
- labelSign(['服务大厅','工业技术图书','社会科学图书','电子阅览室'][floor-1]+'  →',.268,2.898,.04,1.51,.164,'#213c52')
+ // Facing the incoming reader on each landing.
+ for(const direction of [1,-1]){
+  const next=floor+direction;
+  if(next<1||next>plan.count)continue;
+  const x=240+direction*(L+1.62),a=-direction*Math.PI/2;
+  const paint=direction>0?0x155979:0x177062;
+  origin(x,175,a,level);
+  for(const t of [-1,1])part(b,steel,t*1.19,3.56,0,.018,.64,.018);
+  part(b,paint,0,3,0,3.36,.64,.09);
+  part(b,0xe6c580,0,2.711,.05,3.35,.048,.025);
+  labelSign((direction>0?'↑  上楼':'↓  下楼')+'    '+floor+'F  →  '+next+'F',0,3.024,.052,2.99,.414,'#fffdf7');
+  origin(x,175,a+Math.PI,level);
+  labelSign(floor+'F   '+['服务大厅','研讨间','人文社科','电子阅览','临窗自习'][floor-1],0,3.024,.052,2.54,.405,'#fffdf7');
+  origin(x,175,a,level);
+  for(let i=0;i<(direction>0?5:2);i++){
+   const z=.42+i*1.82;
+   for(const s of [-1,1])part(b,paint,s*.258,.015,z,.654,.018,.115,0,-s*.55)
+  }
+ }
 }
 function buildStair(plan,floor,b,level){
  const {x,y,a}=plan.stair;
@@ -5247,7 +5265,7 @@ function advanceStair(){
   h.flight=0;showStorey(s<0?lower:lower+1);ground=h.level;return
  }
  const step=Math.min(risers,Math.floor((s+L+.0005)*risers/flightRun)+1);
- h.level=h.base+(lower-1)*hallRise+step*hallRise/risers;
+ h.level=h.base+(lower-1+step/risers)*(h.rise??hallRise);
  ground=h.level;
  $('currentFloor').textContent=lower+' ↔ '+(lower+1)+' 层';
  $('floorUp').disabled=$('floorDown').disabled=true
@@ -5336,7 +5354,7 @@ function prepareSchoolStructures(){
   });
   schoolStructures.set(id,plan);
   if(plan.eleven){
-   site.halls[id]=plan.path;
+   site.halls[id]=plan.path;site.doors[id]=plan.doors;
    elevenPlans.push(plan);
    scene.add(plan.structure.frame)
   }
@@ -5348,19 +5366,31 @@ function wingAt(x,y){
  if(x<102||x>216||y< -58||y>61)return;
  return elevenPlans.find(p=>p.structure.supports(x,y,1))
 }
+function nearestWingDoor(plan,x,y){
+ const dist=([u,v])=>Math.hypot(u-x,v-y);
+ return plan.doors.reduce((a,b)=>dist(a)<dist(b)?a:b)
+}
 function syncEleven(){
- if(hall?(!hall.eleven||hall.track||hall.floor!==1):(!foot74()||shore74.wet))return;
- const plan=wingAt(px,py);
+ if(hall?(!hall.eleven||hall.track):(!foot74()||shore74.wet))return;
+ const plan=wingAt(px,py),floor=hall?.floor??1;
+ // Keep the active storey while crossing an elevated gallery. Switch
+ // buildings only once the character is standing on the receiving slab.
+ if(floor>1&&!plan){
+  if(!hall.onGallery){hall.onGallery=true;place='十一教 · '+floor+'楼连廊';refreshHud()}
+  return
+ }
+ if(hall?.onGallery){hall.onGallery=false;place=hall.row[0]+' · '+floor+'楼';refreshHud()}
  if(hall?.row===plan?.row)return;
  const transition=()=>{
   if(hall){clearHall();ground=supportedHeight(px,py);place='十一教 · 连廊'}
   if(plan){
-   buildHall(plan.row,1);
-   hall.back=plan.exit;ground=hall.level
+   buildHall(plan.row,floor);
+   const [x,y,a]=nearestWingDoor(plan,px,py);
+   hall.back=[...fromSite(x,y,a,0,1.38),a,'十一教 · 连廊'];ground=hall.level
   }
   viewFloor=ground;followDistance=0;lastRadar=-100;refreshHud()
  };
- if(challenges.solo)challenges.solo.crossWing(transition);else transition()
+ crossDoor(transition)
 }
 function wingSpace(h,x,y,floor,camera=false,bot=false){
  const r=camera?.14:.31;
@@ -5368,11 +5398,13 @@ function wingSpace(h,x,y,floor,camera=false,bot=false){
  const step=canStep(h,x,y,camera);
  if(step!==undefined)return !bot&&step;
  if(h.track&&stairAt(h,px,py)?.t>.03)return false;
- if(!h.structure.supports(x,y,1))return false;
+ if(!h.structure.supports(x,y,1)&&(bot||!Eleven.onGallery(x,y,floor)&&!wingAt(x,y)))return false;
  // The same shell openings and windows repeat at each storey.
  if(!bot&&!clearBody(x,y,h.base,r))return false;
- if(floor>1&&(!h.structure.supports(x+r,y,1)||!h.structure.supports(x-r,y,1)||
-               !h.structure.supports(x,y+r,1)||!h.structure.supports(x,y-r,1)))return false;
+ if(floor>1){
+  const solid=(u,v)=>h.structure.supports(u,v,1)||!bot&&(Eleven.onGallery(u,v,floor)||wingAt(u,v));
+  if(!solid(x+r,y)||!solid(x-r,y)||!solid(x,y+r)||!solid(x,y-r))return false
+ }
  return true
 }
 function buildWingLevel(h,floor){
@@ -5502,31 +5534,52 @@ const libraryZones=[
  ['服务总台 · 自助文印','TP 自动化与计算机','资源建设 · 学科与技术服务'],
  ['展览展示 · 研讨间','工业技术','自然科学 · 综合与外文图书'],
  ['报告厅 · 咖啡厅 · 接待室','社会科学 · 哲学与经管','语言文学 · 艺术与史地'],
- ['报告厅 · 会议与文化建设','密集书库','电子阅览 · 期刊 · 研讨间 Ⅴ–ⅩⅢ']
+ ['报告厅 · 会议与文化建设','密集书库','电子阅览 · 期刊 · 研讨间 Ⅴ–ⅩⅢ'],
+ ['环廊阅览','综合书库','临窗自习区']
 ];
+let libraryMap,libraryCache;
+function floorPlan(){return libraryMap??=libraryLayout(site,navData)}
 function librarySpace(h,x,y,camera){
  const r=camera?.15:.35;
- if(!inside74(h.rings[0],x,y))return false;
- for(const [u,v] of [[r,0],[-r,0],[0,r],[0,-r]])if(!inside74(h.rings[0],x+u,y+v))return false;
- if(h.floor>1&&Math.abs(x-211)<12+r&&Math.abs(y-175)<13+r)return false;
+ if(!floorPlan().clear(x,y,h.floor,r,inside74))return false;
  return !h.levels[h.floor-1].blocks.some(([X,Y,w,d])=>Math.abs(x-X)<w+r&&Math.abs(y-Y)<d+r)
 }
-function enterLibrary(inMatch=false){
+function enterLibrary(inMatch=false,walking=false){
  if(driving||aboard||race){announce('请先下车或结束比赛');return false}
  if(riding)toggleVehicle();
- if(!inMatch)applyLanding(254,175,-Math.PI/2);pitch=.095;
- const row=db.find(r=>r[8]==='r10058079');
- const ring=site.libOutline,well=[[199,162],[223,162],[223,188],[199,188]];
- const h={row,library:true,rings:[ring],count:4,base:1.58,flight:0,levels:[],shells:[],
-  back:[281,175,-Math.PI/2,'图书馆'],stair:{x:240,y:175,a:Math.PI,at:(s,t)=>[240-s,175-t],depth:0}};
- const mask=o=>{if(o){h.shells.push([o,o.layers.mask]);o.layers.mask=0}};
- mask(objects['图书馆']);mask(objects['图书馆 · 金色馆名']);
- for(const edge of study.detail.children)mask(edge);
- // The base scene also carries a separate contour mesh for the lettering.
- mask(objects['场景细节']||world.getObjectByName('场景细节'));
- lastEye.setScalar(Infinity);
+ if(!inMatch&&!walking)applyLanding(254,175,-Math.PI/2);
+ const h=libraryCache??=createLibrary();hall=h;
+ h.flight=0;h.back=[281,175,-Math.PI/2,'图书馆'];
+ showStorey(1);ground=h.level;pitch=.095;lastEye.setScalar(Infinity);
+ lobbyBatch.visible=false;$('storeys').hidden=false;
+ $('floorUp').textContent='定位上楼梯';$('floorDown').textContent='定位下楼梯';
+ refreshHud();if(!inMatch)announce('图书馆 · 沿蓝色箭头直行上楼，绕过楼梯可到露天广场');return true
+}
+// Stream one shared hall for the approach and the interior. Only the occupied
+// floor needs books, signs and small props. The ring and steps remain visible.
+function libraryView(){
+ const inside=hall?.library;
+ const close=inside||!hall&&cam.position.y<187&&cam.position.x>108&&cam.position.x<301&&
+  cam.position.z< -75&&cam.position.z> -269;
+ if(!close&&!libraryCache)return;
+ const h=libraryCache??=createLibrary();
+ const mode=inside?hall.floor:close?0:-1;
+ if(mode===h.mode)return;
+ h.mode=mode;
+ if(close)study.lib.layers.disable(0);else study.lib.layers.enable(0);
+ for(const m of h.meshes)m.visible=!!close;
+ for(const [i,l] of h.levels.entries()){
+  for(const m of l.labels)m.visible=i===mode-1;
+  if(close&&mode===0)l.furniture.visible=true
+ }
+}
+function createLibrary(){
+ const row=db.find(r=>r[8]==='r10058079'),layout=floorPlan();
+ const h={row,library:true,rings:[layout.upper,court],count:libraryZones.length,rise:libraryRise,
+  base:1.58,flight:0,levels:[],shells:[],stair:libraryStair};
  const start=scene.children.length;
- const full=makeHallSlab(h,false),open=makeHallSlab({...h,rings:[ring,well]},true);
+ scene.add(libraryShell(study.lib));
+ const podium=makeHallSlab({...h,rings:[layout.ground,court]},false),full=makeHallSlab(h,false),open=makeHallSlab(h,true);
  const tile=document.createElement('canvas');tile.width=tile.height=256;
  const paint=tile.getContext('2d');
  paint.fillStyle='#b6b5af';paint.fillRect(0,0,256,256);
@@ -5539,21 +5592,20 @@ function enterLibrary(inMatch=false){
   shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',
    '#include <emissivemap_fragment>\n totalEmissiveRadiance += vec3(.27,.275,.29)*step(.96,-inverseTransformDirection(normal,viewMatrix).y);')
  };
- for(let i=0;i<=4;i++){
-  const m=new T.Mesh(i===0||i===4?full:open,mat);
-  m.name='图书馆 · '+(i===4?'顶板':(i+1)+'F 楼板');
-  m.position.y=h.base+i*hallRise;m.receiveShadow=true;scene.add(m);
-  if(i<4)libraryStorey(h,i+1,m.position.y)
+ for(let i=0;i<=h.count;i++){
+  const m=new T.Mesh(i===0?podium:i===h.count?full:open,mat);
+  m.name='图书馆 · '+(i===h.count?'环形顶板':(i+1)+'F 楼板');
+  m.position.y=h.base+i*h.rise;m.receiveShadow=true;scene.add(m);
+  if(i<h.count)libraryStorey(h,i+1,m.position.y)
  }
- hall=h;h.meshes=scene.children.slice(start);lobbyBatch.visible=false;
- showStorey(1);ground=h.level;$('storeys').hidden=false;
- $('floorUp').textContent='找上行';$('floorDown').textContent='找下行';
- refreshHud();if(!inMatch)announce('图书馆 · 入口大厅　沿楼梯通往 2–4 层');return true
+ h.meshes=scene.children.slice(start);return h
 }
 function libraryStorey(h,n,level){
- const blocks=[],zones=libraryZones[n-1],accent=[0,0x176260,0x205378,0x8a4435,0x39516a][n];
+ const blocks=[],zones=libraryZones[n-1],accent=[0,0x176260,0x205378,0x8a4435,0x39516a,0x286256][n];
  const boxes=(size,glow=0x34302a)=>batch(new T.BoxGeometry(),size,new T.MeshStandardMaterial({roughness:.63,emissive:glow}));
- const frame=boxes(1180,0x272728),glass=batch(new T.BoxGeometry(),64,new T.MeshStandardMaterial({color:0x99cbd3,transparent:true,opacity:.115,depthWrite:false}));
+ const ceiling=h.rise-.39;
+ const frame=boxes(2100,0x272728),glass=batch(new T.PlaneGeometry(),82,new T.MeshStandardMaterial({color:0x97c3d1,transparent:true,side:T.DoubleSide,opacity:.162,roughness:.22,depthWrite:false}));
+ glass.material.forceSinglePass=true;
  buildStair(h,n,frame,level);origin(0,0,0,level);
  const start=scene.children.length,b=boxes(580,0x201817);
  const oak=0xb37847,walnut=0x573827,ivory=0xf2e8ce;
@@ -5566,52 +5618,36 @@ function libraryStorey(h,n,level){
   if(z>2.5){origin(x,y,a+Math.PI,level);labelSign(text,0,z,.055,w-.24,.366,'#ffffff')}
   origin(0,0,0,level)
  };
- const ring=h.rings[0];
- for(let j=0;j<ring.length;j++){
-  const [x,y]=ring[j],[X,Y]=ring[(j+1)%ring.length],L=Math.hypot(X-x,Y-y);
-  if(L<.01)continue;
-  origin((x+X)/2,(y+Y)/2,Math.atan2(y-Y,X-x),level);
-  const open=n>=3&&x>265&&X>265&&y>180&&Y<180;
-  const sill=open?1.07:.145;
-  part(frame,0xd6d6d1,0,sill/2,0,L+.022,sill,.237);
-  part(frame,0x4c5154,0,.055,.125,L,.11,.025);
-  part(frame,ivory,0,3.454,0,L+.042,.245,.35);
-  if(open)continue;
-  part(glass,0xffffff,0,1.743,0,L,3.22,.041);
-  part(frame,0xb8bfbd,0,2.305,0,L,.083,.152);
-  const bays=Math.ceil(L/2.92);
-  for(let i=0;i<bays;i++)part(frame,0xc3c8c6,i*L/bays-L/2,1.743,0,.102,3.23,.193);
-  if(j>=2&&j<=6){
-   for(const z of [.21,.37,.53,.69,.85,1.04])part(frame,0x8d999c,0,z,.329,L,z>1?.066:.018,z>1?.07:.018);
-   for(let i=0;i<bays*2;i++)part(frame,0x8d999c,i*L/(bays*2)-L/2,.518,.329,.047,1.036,.047)
-  }
- }
- origin(0,0,0,level);
- for(const x of [181,199,223,244])for(const y of [154,196]){
-  part(frame,0xd6d4ce,x,1.8,-y,.72,3.6,.72);block(x,y,.72,.72);
+ glazing({layout:floorPlan(),n,level,ceiling,frame,glass,origin,part,labelSign});
+ if(n===1)plaza({scene,level,frame,part,origin,block,batch,finish:finishBankBatch});
+ for(const [x,y] of [[179,154],[177,192],[202,141],[202,211],[237,148],[237,198],[254,157],[254,193],[158,161],[158,189]]){
+  part(frame,0xd6d4ce,x,ceiling/2,-y,.72,ceiling,.72);block(x,y,.72,.72);
   part(frame,0x413d3c,x,.094,-y,.765,.188,.765);
   part(frame,0xb49678,x,1.875,-y,.756,.862,.756);
   part(frame,accent,x,1.875,-y,.764,.56,.492)
  }
- if(n>1)for(const side of [-1,1])for(const z of [.27,1.07]){
-  part(frame,walnut,211,z,-175-side*13,24,.09,.11);
-  part(frame,walnut,211+side*12,z,-175,.11,.09,26)
- }
- if(n>1)for(let i=-12;i<=12;i+=2)for(const side of [-1,1]){
-  part(frame,0x435960,211+i,.55,-175-side*13,.055,1.1,.055);
-  part(frame,0x435960,211+side*12,.55,-175-i,.055,1.1,.055)
- }
- const room=readingRoom({h,n,level,batch,part,origin,box,block,labelSign,finish:finishBankBatch,ceiling:hallRise-.39});
- sign(246,175,2.93,n+'F   A区  '+zones[0],7.4);
- for(const [k,y] of [[1,149],[2,201]]){
-  sign(229,y+(k===1?4.55:-4.55),2.825,(k===1?'B':'C')+'区   '+zones[k],5.4,k===1?0:Math.PI);
+ const room=readingRoom({h,n,level,batch,part,origin,box,block,labelSign,finish:finishBankBatch,ceiling});
+ sign(252,175,3.14,n+'F  ·  '+zones[0]+'    楼梯 ↑',6.5);
+ if(n===1)sign(230,177.4,3.02,'露天广场   ↑',3.24);
+ for(const [k,y] of [[1,129],[2,218]]){
+  const side=k===1?-1:1;
+  sign(244,k===1?153:196,3.03,(k===1?'B':'C')+'区   '+zones[k],5.4,k===1?0:Math.PI);
   const reading=n===4&&k===2,office=n===1&&k===2;
-  const codes=[['TP','TN'],['T','O'],['F','I'],['Z','K']][n-1];
-  for(let row=0;row<(office?1:n===4&&k===1?10:6);row++){
-   const x=190+row*(n===4&&k===1?2.55:4.4);
-   for(const Y of [y,y+(k===1?-10:10)])room.shelf(x,Y,codes[k-1]+(row+1))
+  const code=[['TP','TN'],['T','O'],['F','I'],['Z','K'],['G','H']][n-1][k-1];
+  // Each reading wing follows the bend in the courtyard. Keep the strip
+  // along the inner glass continuous and the plaza gates unobstructed.
+  const stacks=k===1?[[173,149],[178,145],[183,141],[188,138],[193,135],[198,132],[204,127],[209,126],[214,125],[219,124],[224,123],[229,122]]:
+    [[175,201],[180,202],[185,205],[190,208],[195,211],[200,214],[205,216],[210,218],[215,219],[220,220],[225,221],[230,221]];
+  for(const [i,[x,v]] of stacks.entries())if(!office||i%3===0)room.shelf(x,v,code+(i+1));
+  if(n===4&&k===1)for(const x of [206.5,211.5,216.5,221.5,226.5])room.shelf(x,125,code+'密');
+  for(const x of [241,246,251])for(const v of [0,5,10,15,20]){
+   if(x===251&&v<5)continue;
+   room.desk(x,y-side*v,reading||office)
   }
-  for(const x of [219,224,229,234,239])for(const Y of [y,y+(k===1?-4.65:4.65),y+(k===1?-9.3:9.3)])room.desk(x,Y,reading||office)
+  for(const x of [205,210,215,220,225,230]){
+   if(k===1&&x<215||k===2&&x<210)continue;
+   room.desk(x,k===1?118:227,reading)
+  }
  }
  if(n===1||n===3){
   block(233,181,1.65,8);box(oak,233,181,.57,1.65,1.14,8);box(ivory,233,181,1.18,1.78,.1,8.1);
@@ -5636,18 +5672,18 @@ function libraryStorey(h,n,level){
    block(233,y,1,1);box(ivory,233,y,.72,1,1.44,1);box(accent,233.52,y,1,.06,.48,.71)
   }
  }
- if(n===2)for(let i=0;i<6;i++)room.booth(164+i*4,i);
+ if(n===2)for(let i=0;i<6;i++)room.booth(162+i*4,i);
  room.finishRoom();
- if(n>=3){
-  block(163,175,.4,12);box(0x254158,163,175,1.7,.36,3.3,12);
-  sign(163.24,175,1.89,'花江图书馆  ·  报告厅',6);
-  for(let x=167;x<=180;x+=2)for(let y=168;y<=182;y+=1.2){
+ if(n===3||n===4){
+  block(148,175,.4,12);box(0x254158,148,175,1.7,.36,3.3,12);
+  sign(148.24,175,1.89,'花江图书馆  ·  报告厅',6);
+  for(let x=151;x<=161;x+=2)for(let y=168;y<=182;y+=1.2){
    if(Math.abs(y-175)<1.4)continue;
    block(x,y,.88,.88);box(accent,x,y,.35,.86,.7,.85);box(walnut,x+.4,y,.82,.09,.86,.85)
   }
- }
+ }else for(const x of [151,157])for(const y of [165,170,180,185])room.desk(x,y,false,true);
  for(const m of [frame,glass,b]){finishBankBatch(m);m.name='图书馆 · '+n+'F '+(m===b?'阅览与服务区':'中庭与外墙')}
- h.levels.push({path:[],blocks,labels:scene.children.slice(start).filter(o=>o!==frame&&o!==glass)})
+ h.levels.push({path:[],blocks,furniture:b,labels:scene.children.slice(start).filter(o=>o!==frame&&o!==glass&&!o.name.includes('露天广场')&&!o.name.includes('庭院绿化'))})
 }
 // Local x runs along the open gallery, positive y points out of the building.
 const residences=new Map(),residenceNames=new Map(),residenceGrid=new Map();
@@ -5995,6 +6031,11 @@ function useHall(){if(elevated76())return;clearGear76();if(driving)return;
   buildHall(d.row,1);hall.back=back;ground=hall.level;pitch=.084;return
  }
  const row=nearHall;if(!row)return;
+ if(Eleven.mainWing.test(row[0])){
+  if(riding)toggleVehicle();
+  const [x,y,a]=nearestWingDoor(schoolStructures.get(row[8]),px,py);
+  applyLanding(...fromSite(x,y,a,0,-1.28),a+Math.PI);syncEleven();return
+ }
  if(residences.has(row[8])){
   if(riding)toggleVehicle();
   const [x,y,a]=site.doors[row[8]].reduce((u,v)=>Math.hypot(u[0]-px,u[1]-py)<Math.hypot(v[0]-px,v[1]-py)?u:v);
@@ -6033,12 +6074,10 @@ function hallPrompt(){
  if(doorway&&!linkFloor&&!riding&&!driving)nearHall=doorway.row;
  if(!linkFloor&&!riding&&!driving&&(Math.hypot(px-266,py-175)<25||inside74(site.libOutline,px,py))){
   nearHall=db.find(q=>q[8]==='r10058079');
-  $('hallDoor').hidden=false;$('hallDoor').textContent='进入图书馆  T';return
+  $('hallDoor').hidden=false;$('hallDoor').textContent='图书馆 · 进门自动显示　T 快捷进入';return
  }
  $('hallDoor').hidden=!nearHall;
- if(nearHall)$('hallDoor').textContent=Eleven.mainWing.test(nearHall[0])?
-  nearHall[0]+' · 进门自动显示  T 快捷进入':
-  '进入'+nearHall[0].split(/[（ ·]/)[0]+(diningPlans[nearHall[8]]?'就餐区':'走廊')+'  T'
+ if(nearHall)$('hallDoor').textContent=nearHall[0].split(/[（ ·-]/)[0]+' · 进门自动显示　T 快捷进入'
 }
 // Rebuild the physical entrance registry from the same surveyed door frames
 // that drive the procedural interior. Each door gets a solid top landing at
@@ -6060,7 +6099,10 @@ function initEntryCollision(){
 // School entrances use the local facade tangent (u) and inward distance (t).
 const gates89=[
  {id:'606411550',name:'第一教学楼',x:163.43,y:397.587,a:.03516,width:1.84,steps:2},
- {id:'606478153',name:'第三教学楼',x:302.43,y:424.835,a:Math.PI-.00656,width:1.93,steps:1}
+ {id:'606478153',name:'第三教学楼',x:302.43,y:424.835,a:Math.PI-.00656,width:1.93,steps:1},
+ {id:'624154298',name:'第44教学楼连廊',x:256.92,y:-403.4,a:Math.PI/2+.00451,width:1.72,steps:4},
+ {id:'624154301',name:'第42教学楼连廊',x:257.69,y:-513.6,a:Math.PI/2,width:1.72,steps:4},
+ {id:'624036625',name:'材料科学与工程学院实验教学中心-美育实践中心',x:-579.21,y:240.95,a:.936823,width:1.8,steps:4}
 ];
 function local89(d,x,y){return relative(x,y,d.x,d.y,d.a)}
 function point89(d,u,t){return fromSite(d.x,d.y,d.a,u,t)}
@@ -6137,7 +6179,7 @@ function cut89(root){
 }
 function entry89(x,y){
  for(const d of gates89){
-  if(!d.reach||Math.abs(x-d.x)>5||Math.abs(y-d.y)>17)continue;
+  if(!d.reach||Math.abs(x-d.x)>d.reach+5||Math.abs(y-d.y)>d.reach+5)continue;
   const [u,t]=local89(d,x,y);
   if(Math.abs(u)<d.width+.42&&t>=-d.end&&t<=d.reach+.3)return {d,u,t}
  }
@@ -6262,9 +6304,8 @@ function cameraSpace89(x,y){
 
 let isTeachingHall;
 function initHalls(){
- const lib=db.find(r=>r[8]==='r10058079');if(lib)lib[7]=4;
- // Additional teaching wings use the T entrance. Do not punch holes in the
- // original outer facades without surveyed door frames.
+ const lib=db.find(r=>r[8]==='r10058079');if(lib)lib[7]=libraryZones.length;
+ // Short teaching wings connect to their exterior portals via the lateral lobby.
  for(const [id,path] of Object.entries({
   '624154298':[[269.8,-415],[269.8,-391]],
   '624154301':[[270.3,-526],[270.3,-501]],
@@ -7751,6 +7792,7 @@ function transportRadar(ctx){
 
 let sunTile='';
 function renderDay(){
+ libraryView();
  classWindows?.update(cam.position,hall);
  hall?.librarian?.update(hall.floor,px,py,!!challenges.solo,!playing||atlas.open||kit76.open||!!hall.flight);
  if(playing&&shore74.depth>.4&&shore74.wet){
@@ -8583,9 +8625,11 @@ function drawRadar(){
  transportRadar(ctx);ctx.save();ctx.translate(120,120);ctx.rotate(yaw+(challenges.solo?orbit:0));ctx.fillStyle='#ff6026';ctx.strokeStyle='white';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(0,-18);ctx.lineTo(13,13);ctx.lineTo(0,7);ctx.lineTo(-13,13);ctx.closePath();ctx.stroke();ctx.fill();ctx.restore();
  ctx.fillStyle='#183838';ctx.font='bold 21px Arial';ctx.fillText('N',112,26)
 }
+let firstWalk=true;
 function enter(){
  if(playing)return;
- guardTravel();
+ // First-person assets and walking shaders compile on the first walk.
+ guardTravel(firstWalk?18000:undefined);firstWalk=false;
  if(!navMap)makeMap();
  let initial=focus?.name||(active==='全校'?'图书馆':active);
  playing=true;updateSize();player.visible=true;controls.enabled=false;flying=null;keys={};last=performance.now();
@@ -9783,7 +9827,7 @@ const challenges=makeModes({
     const row=room.row,id=room.id,dining=diningPlans[id],count=row[7];
     if(room.library||dining){
      const [x,y,W,D,alpha]=dining||[240,175,0,0,0];
-     const [X,Y]=dining?fromSite(x,y,alpha,-W/2+2.48,-1.35):[240,175];
+     const [X,Y]=dining?fromSite(x,y,alpha,-W/2+2.48,-1.35):[libraryStair.x,libraryStair.y];
      const a=dining?alpha-Math.PI/2:Math.PI;
      const model={dining,structure:schoolStructures.get(id)?.structure,stair:{x:X,y:Y,a},floor:1,count,tables:[]};
      if(dining)eachDiningTable(W,D,(u,v)=>model.tables.push([u,v]));
@@ -9793,8 +9837,8 @@ const challenges=makeModes({
        const [side,t]=hallCoords(model,u,v);
        if(Math.abs(side)<flightRun/2+.13&&t>(dining?.11:-.4)&&t<(dining?2.04:2.58))return false;
        if(dining)return diningSpace(u,v,model);
-       if(hall?.library)return librarySpace({...hall,floor},u,v,false);
-       return inside74(site.libOutline,u,v)&&!(floor>1&&Math.abs(u-211)<12.4&&Math.abs(v-175)<13.4)
+       if(libraryCache)return librarySpace({...libraryCache,floor},u,v,false);
+       return floorPlan().clear(u,v,floor,.35,inside74)
       }}
     }
     const path=site.halls[id],dorm=row[5]==='学生公寓';
@@ -9814,7 +9858,7 @@ const challenges=makeModes({
      return hallDistance(x,y,path)<1.43
     }}
    },
-   rooms:field=>buildings({db:buildingRegister,site,isTeachingHall,diningPlans,foodDoors,contour,fromSite,storey,residences,schoolStructures},field),
+   rooms:field=>buildings({db:buildingRegister,site,isTeachingHall,diningPlans,foodDoors,contour,fromSite,storey,libraryRise,residences,schoolStructures},field),
    roads:[site.busLine,...raceRoutes58,...streetRoutes,...site.courses.map(q=>q[1])],
    locate:carLocation,
    pass(car,p,angle){
@@ -10318,7 +10362,7 @@ function tick(){paceWalk(performance.now());if(!driving&&!elevated76()){chatFram
   else{obstacle=true;speed=0;break}
   if(gear.roof){landTop76(px,py);if(gear.flight)break;continue}
   syncEleven();
-  if(challenges.solo)walkDining(px,py);else throughDoor(px,py);
+  throughDoor(px,py);
   if(hall?.stair)advanceStair();
   if(hall?.stairs)ground=stepFloor(hall,px,py,delta=>{
    if(hall.levels){showStorey(hall.floor+delta);hall.walkers?.clear();return}
@@ -10584,7 +10628,7 @@ const watchdog=createWatchdog({
   announce('检测到长时间卡顿，已撤回'+label);
  }
 });
-function guardTravel(){
+function guardTravel(limit){
  const walk=playing,x=px,y=py,a=yaw,f=first,t=pitch,o=orbit,name=place,old=active;
  const eye=cam.position.clone(),target=controls.target.clone();
  watchdog.arm(walk?'位置切换':'场景切换',()=>{
@@ -10598,7 +10642,7 @@ function guardTravel(){
    flying=null;active=old;cam.position.copy(eye);controls.target.copy(target);controls.update()
   }
   for(const b of $('nav').children)b.classList.toggle('on',b.innerText===(walk?name:old))
- })
+ },limit)
 }
 function frame(){
  watchdog.frame();
@@ -10653,7 +10697,7 @@ async function start(){
   combatMouse?.pause();
   keys={};stick.x=stick.y=0;drag=walkingInput=null;stopLoop78(true)
  });
- const finishes=loadFinishes();await new Promise(ok=>setTimeout(ok,60));world=await decode();
+ const finishes=loadFinishes();world=await decode();
  cut89(world);rebuildStreets33();world.traverse(o=>{o.updateMatrix();o.matrixAutoUpdate=false});await loadingPhase('正在布置校园道路和植被…');scene.add(world,plants);objects['行道树 · 湖岸 · 山林']=plants;landscape();
  setupPlay();
  const quick=['全校','十一教俯视','图书馆','紫荆路','中央食堂','北门后街','南门'];
@@ -12709,56 +12753,11 @@ async function e25EnableVisuals(){
  finishCampusSurfaces();e25BuildQualityUI();window.__e25VisualsReady=true;setWalkQuality(walkQuality,false);
  sunTile='';r.shadowMap.needsUpdate=true;applyClimate();dirty=true;
   window.visualEnhanceAudit=()=>{const q=e25QualityProfile(),leafRendered=foliage.children.reduce((n,p)=>{const full=p.geometry?.userData?.e25LeafFullCount||p.geometry?.attributes?.position?.count||0,draw=p.geometry?.drawRange?.count??Infinity;return n+Math.min(full,draw)},0);const mr=e25BuildingMaterials.map(m=>m.roughness);return {quality:{level:walkQuality,name:q.name,memory:q.memory,note:q.note,pixelRatio:+r.getPixelRatio().toFixed(3),detailScale:+detailScale.toFixed(3),walkScale:+walkScale.toFixed(3),shadow:q.shadow,shadowRadius:q.shadowRadius,snowRatio:q.snow,clarity:q.clarity,world:q.world,lamps:q.lamps,foliageDensity:q.foliage,reflection:q.reflection,roughMul:q.roughMul,roughAdd:q.roughAdd,buildingEnv:q.env},toneMapping:r.toneMapping,exposure:r.toneMappingExposure,environment:scene.environmentIntensity,shadowMap:[light.shadow.mapSize.x,light.shadow.mapSize.y],shadowRadius:light.shadow.radius,reflectionTarget:[life.rt.width,life.rt.height],lakeReflectionEnhanced:e25LakeReflectionEnhanced,buildingMaterials:e25BuildingMaterials.length,buildingRough:mr.length?[+Math.min(...mr).toFixed(3),+Math.max(...mr).toFixed(3)]:[],pbrMaterials:pbr,treeShadowCasters:casters,lampCount:climate.e25LampPool?.length||0,lampPools:climate.e25LampPools?.filter(m=>m.visible).length||0,lampIntensity:climate.e25LampPool?.filter(l=>l.visible && l.intensity>0).map(l=>Math.round(l.intensity))||[],viewDetailMeshes:e25ViewDetails.length,viewDetailsCulled:e25ViewCulled,leafPointsBefore,leafPointsAfter,leafPointsRendered:leafRendered,leafPointsSaved:leafPointsBefore-leafPointsAfter,leafPointScaleBoost,leafTextureBytes,leafRange:leafMaterial?.uniforms?.leafRange?.value.toArray()||[],grassInstancesBefore,grassInstancesAfter,grassScaleBoost,grassRange:linked.filter(x=>/样丛/.test(x.parts[0]?.name||'')).map(x=>x.ranges[0]),willowInstancesBefore,willowInstancesAfter,willowSouthBefore,willowSouthAfter,branchLodsRepaired,branchSpikeTrianglesRemoved,hybridFoliageRule:e25HybridFoliageRule,hybridFoliagePrototypes,hybridTrianglesBefore,hybridTrianglesAfter,hybridTrianglesSaved:hybridTrianglesBefore-hybridTrianglesAfter,hybridOuterTriangles,hybridInnerTriangles,hybridSyntheticMidPrototypes,hybridBytesBefore,hybridBytesAfter,hybridBytesSaved:hybridBytesBefore-hybridBytesAfter,hybridDroppedMidMeshes,hybridFoliageReport,flowerCrownRefill:{...flowerCrownRefill},flowerCrownCenters:flowerCrownCenters.length,bauhiniaCrownTwigs:e25BauhiniaTwigs,fallingPetals:e25FallingPetals?{count:e25FallingPetals.count,visible:e25FallingPetals.points.visible,opacity:+e25FallingPetals.mat.opacity.toFixed(3),blend:+e25PetalBlend.toFixed(3),inside:e25OnZijingRoad(px,py),positionsUpdated:e25FallingPetals.geo.attributes.position.needsUpdate,sample:Array.from(e25FallingPetals.positions.slice(0,9)).map(v=>+v.toFixed(2))}:null,zijingRoad:{newName:!!db.find(d=>d[0]==='紫荆路'),oldName:!!db.find(d=>d[0]==='紫荆花大道'),searched:lookup('紫荆路')?.[0]||'',dom:Array.from(document.querySelectorAll('option')).some(o=>o.textContent==='紫荆路')},riderFleet:e25RiderFleet?{total:e25RiderFleet.total,routes:e25RiderFleet.routes.map(x=>x.name),loaded:e25RiderFleet.loaded,activeRoutes:e25RiderFleet.activeRoutes,loadRadius:e25RiderFleet.loadRadius,inScene:transit.riders.filter(a=>a.root.parent===scene).length}:null,sportsVolumes:{...e25SportsAudit},canteenRepair:{...e25CanteenRepair},canteenTrees:{...e25CanteenTrees},signCleanup:{...e25SignCleanup},shrubSpikeLodsReplaced,shrubInstancesBefore,shrubInstancesAfter,foliagePBRMaterials,treeTexturePack:!!e25TreeMaps,leafAtlasPBR,freedBottomTriangles,freedBottomBytes,rendererMemory:{...r.info.memory},jsHeap:performance.memory?.usedJSHeapSize||0}}
- window.__warmReady=false;
- // Compile against the same linear render target used for both camera modes.
- // Compiling against the canvas would leave all the offscreen variants cold.
- const prevTarget=r.getRenderTarget();
- try{
-  if(!scene.fog)scene.fog=new T.FogExp2(0xc5dae8,.001);
-  models76();
-  updateLampLights(controls.target);
-  const posts=[life.walkFx??=makePost(true),life.farFx??=makePost(true),life.fx??=makePost()];
-  r.setRenderTarget(posts[0].target);
-  const ready=r.compileAsync(scene,cam);
-  r.setRenderTarget(prevTarget);
-  await Promise.all([ready,...posts.map(fx=>r.compileAsync(fx.post,fx.ortho))]);
-  // A compile alone does not upload vertex buffers or textures. Prime the
-  // opening zoom footprint once, offscreen, without advancing game time.
-  const probe=cam.clone(),shadow=r.shadowMap.needsUpdate;
-  probe.position.sub(controls.target).setLength(980).add(controls.target);
-  probe.near=6;probe.updateProjectionMatrix();
-  syncLOD();updateWalkDetail();e25UpdateViewDetails();
-  const target=posts[1].target;
-  try{
-   const shadowCamera=light.shadow.camera;
-   const cx=Math.round(controls.target.x/124)*124,cz=Math.round(controls.target.z/124)*124;
-   light.target.position.set(cx,0,cz);light.position.copy(light.target.position).addScaledVector(sunshine,701);
-   Object.assign(shadowCamera,{left:-526,right:526,bottom:-526,top:526,near:.5,far:1402});
-   shadowCamera.updateProjectionMatrix();r.shadowMap.needsUpdate=true;
-   target.setSize(128,80);r.setRenderTarget(target);r.render(scene,probe)
-  }finally{r.setRenderTarget(prevTarget);r.shadowMap.needsUpdate=shadow}
- }catch(e){console.warn('shader warm-up',e)}
- finally{
-  r.setRenderTarget(prevTarget);
-  window.__warmReady=true;r.shadowMap.needsUpdate=true;dirty=true;
-  const prepareBag=()=>{
-   const K=kit76;
-   if(K.open||K.display||!K.templates?.[activeProfile?.avatar]||document.hidden)return;
-   try{
-    category77(0,'');
-    const {renderer,stage,camera}=K.display;
-     camera.position.set(0,2.41,-7);camera.lookAt(0,.91,0);
-     renderer.compileAsync(stage,camera).then(()=>{
-      if(K.open||K.display.id!==''||document.hidden)return;
-      // Prime the actual preview size without opening a modal or moving focus.
-      K.panel.classList.add('prewarm');
-      try{paint77()}finally{K.panel.classList.remove('prewarm')}
-     }).catch(()=>{})
-   }catch(e){console.warn('工具预览将在打开时加载',e)}
-  };
-  if(window.requestIdleCallback)requestIdleCallback(prepareBag,{timeout:2300});
-  else setTimeout(prepareBag,1100)
- }
+ // Render the initial camera directly. Other camera passes and the backpack
+ // preview allocate their targets on first use.
+ if(!scene.fog)scene.fog=new T.FogExp2(0xc5dae8,.001);
+ models76();updateLampLights(controls.target);
+ window.__warmReady=true;r.shadowMap.needsUpdate=true;dirty=true;
 }
 
 
@@ -14467,7 +14466,9 @@ function seatRoads48(sportGrade){
    g.setAttribute(name,new T.BufferAttribute(array,attr.itemSize,attr.normalized))
   }
   const out=new Uint32Array(end+sub.length);out.set(retained.subarray(0,end));out.set(sub,end);
-  g.setIndex(new T.BufferAttribute(out,1));g.computeVertexNormals();g.computeBoundingSphere();g.computeBoundingBox();
+  g.setIndex(new T.BufferAttribute(out,1));
+  // Recalculate once after the final patch of each surface.
+  if(local||layer===48){g.computeVertexNormals();g.computeBoundingSphere();g.computeBoundingBox()}
   report.surface.push([o.name,changed,sub.length/3])
  }
  const hill=objects['山体与校园绿地'],yard=objects['校内景观'];
@@ -14531,9 +14532,13 @@ function seatRoads48(sportGrade){
   const h=sample(x,y)?.[3];
   if(isFinite(h))return h
  };
+ // Road footings only need the soil channel. Avoid testing all the
+ // overlapping road, curb and paving faces for every foundation vertex.
  terrainBase48=(x,y)=>{
-  const h=sample(x,y)?.[0];
-  return isFinite(h)?h:site.soil?.(x,-y,false)
+  const bin=floorBins.get(cell(x,y));
+  let h=-Infinity;
+  if(bin)for(const code of bin)if(!(code&3))h=Math.max(h,pavingTop87(code>>>2,x,y,.00001,roads87));
+  return Number.isFinite(h)?h:site.soil?.(x,-y,false)
  };
  const old=supportedHeight;
  supportedHeight=function(x,y){

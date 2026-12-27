@@ -1,6 +1,6 @@
 import {availableOptics,opticName,loadSlot} from '../../equipment/weapons.js?v=b5b4be346bc5';
 import * as T from '../../../vendor/three.js';
-import {sameSpace} from './interiors.js?v=93cd27523075';
+import {sameSpace} from './interiors.js?v=38e9fccc595d';
 import {bearing,distance} from './field.js?v=19431e6d17fb';
 
 const $=id=>document.getElementById(id);
