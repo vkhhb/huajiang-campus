@@ -8,8 +8,9 @@ import {registerFacadeDetail,hasFacadeDamage,fracture,tickSurfaces,blastFacade,s
 import {hurtVehicle,tickVehicles} from './features/vehicles/vehicleDamage.js?v=fe165b9dedaa';
 import {makeNeighbors,hallWalkers} from './features/avatars/neighbors.js?v=6afc6be80c07';
 import {readingRoom} from './features/interiors/library.js?v=1684b09fb0e7';
-import {buildStructure} from './features/interiors/structure.js?v=3d86368b085f';
-import * as Eleven from './features/interiors/eleven.js?v=a19f9b278b9a';
+import {buildStructure} from './features/interiors/structure.js?v=031832fbf939';
+import {planRooms,roomSpace,furnishRooms} from './features/interiors/classrooms.js?v=bcd76ee4f8e6';
+import * as Eleven from './features/interiors/eleven.js?v=acff5f15eae8';
 import {installAxes,stairSites,makeStair,canStep,stepFloor,stairAt,gallery,storey} from './features/interiors/stairs.js?v=a1e23c3b5271';
 import {hitTraffic,addScorch} from './features/vehicles/trafficHits.js?v=52208ce051ee';
 import {lakeModels} from './features/wildlife/models.js?v=c49306a57e1c';
@@ -143,7 +144,7 @@ async function loadZone87(zone){
   if(group.children.length!==zone.count)throw Error('invalid detail count');
   if(!zone.wanted)return;
   finishMaterials87(group);tuneCampusSurfaces(group);
-  if(hall?.classroom)maskOldHalls(hall,group);
+  if(hall?.rooms&&!hall.eleven)maskOldHalls(hall,group);
   for(const mesh of group.children){
    const geo=mesh.geometry;
    geo.computeBoundingBox();geo.computeBoundingSphere();
@@ -5007,7 +5008,7 @@ function indoorSpace(x,y){
  if(pastDormEnd(x,y,.32))return false;
  if(hall.dining)return diningSpace(x,y,hall);
  if(hall.stair){const ok=storeySpace(hall,x,y);if(ok!==undefined)return ok}
- if(hall.classroom){const ok=classroomSpace(hall,x,y);if(ok!==undefined)return ok}
+ if(hall.rooms){const ok=roomSpace(hall.rooms,x,y,.31);if(ok!==undefined)return ok}
  const step=canStep(hall,x,y);
  if(step!==undefined)return step;
  if(hall.track&&hall.track.s&&stairAt(hall,px,py)?.t>.03)return false;
@@ -5060,8 +5061,8 @@ function planHall(row){
  const gate=gates89.find(q=>q.id===row[8]);
  const stairs=[];
  function fits(at,w,depth){
-  for(const u of [-w,-w/2,0,w/2,w])for(const v of [0,1.4,depth/2,depth-.7,depth]){
-   const [x,y]=at(u,v);
+  for(let i=0;i<=12;i++)for(const v of [0,1.4,depth/2,depth-.7,depth]){
+   const [x,y]=at((i/6-1)*w,v);
    if(!contains(rings,x,y)||hallDistance(x,y,path)<1.96)return false;
    if(gate){
     const [side,d]=local89(gate,x,y);
@@ -5087,27 +5088,12 @@ function planHall(row){
    }
   }
  }
- // Keep the furnished classroom separate, including its doorway.
- let classroom;
- select:for(const run of runs.slice().sort((a,b)=>b.len-a.len)){
-  for(let i=0;i<run.len-8;i++){
-   const d=run.len/2+(i%2?-1:1)*Math.ceil(i/2);
-   const [x,y]=fromSite(run.x,run.y,run.a,d,0);
-   for(const a of [run.a,run.a+Math.PI]){
-    const at=(s,t)=>fromSite(x,y,a,s,t);
-    for(let depth=7.5;depth>=5;depth-=.5){
-     if(fits((u,v)=>at(u,-1.97-v),3.86,depth-1.84)){
-      classroom={x,y,a,depth,at};break select
-     }
-    }
-   }
-  }
- }
- return {row,path,doors,base:contour(row[1],row[2])+.52,count,stairs,classroom,rings,levels:[]}
+ const rooms=planRooms(runs,fromSite,fits);
+ return {row,path,doors,base:contour(row[1],row[2])+.52,count,stairs,rooms,rings,levels:[]}
 }
 
 function hallCoords(plan,x,y){
- const r=plan.classroom||plan.stair;
+ const r=plan.stair;
  return relative(x,y,r.x,r.y,r.a)
 }
 function makeHallSlab(plan,opening){
@@ -5205,58 +5191,22 @@ function buildStair(plan,floor,b,level){
   labelSign(floor+'F  '+(up?'上楼 ↑':'下楼 ↓'),s,2.09,-1.778,1.84,.368,'#ffffff')
  }
 }
-// Side classroom opposite the flight, sized to the available facade depth.
-function addClassroom(plan,floor,b,level){
- if(!plan.classroom)return;
- const {x,y,a,depth}=plan.classroom;
- origin(x,y,a,level);
- const box=(c,...args)=>part(b,c,...args);
- const wall=0xf3f1e8;
- for(const s of [-3.6,3.6])box(wall,s,1.78,(depth+1.97)/2,.16,3.56,depth-1.91);
- box(wall,0,1.78,depth,7.36,3.56,.16);
- box(0x204e49,0,1.75,depth-.095,4.42,1.54,.065);
- box(0xc9b698,0,.965,depth-.165,4.56,.065,.19);
- box(0xfdf9df,0,3.48,(depth+1.97)/2,2.2,.09,.37);
- for(const side of [-1,1])for(let d=3.34;d<depth-1.15;d+=1.28){
-  const u=side*1.91;
-  box(0xc69663,u,.745,d,2.03,.092,.57);
-  for(const offset of [-.86,.86])box(0x43545a,u+offset,.35,d,.071,.7,.48);
-  box(0x947354,u,.43,d-.46,1.86,.093,.25);
-  for(const offset of [-.74,.74])box(0x43545a,u+offset,.195,d-.46,.06,.39,.19)
- }
- // The corridor side of the door faces local -Z.
- origin(x,y,a+Math.PI,level);
- labelSign(floor+'01  教室',0,2.94,-1.825,1.38,.287,'#164b52')
-}
+// Cut the actual room fronts and stair doors out of each corridor wall.
 function schoolWallSpans(plan,x,y,X,Y){
  const length=Math.hypot(X-x,Y-y),a=Math.atan2(y-Y,X-x),holes=[];
- for(const s of plan.stairs){
-  const [u,t]=relative(s.x,s.y,x,y,a);
-  if(Math.abs(t)<.012&&u>0&&u<length&&Math.cos(s.a-a)>.999)holes.push(u)
+ function gap(q,p,w){
+  const [u,t]=relative(p[0],p[1],x,y,a);
+  if(Math.abs(t)<.015&&u>0&&u<length&&Math.cos(q.a-a)>.999)holes.push([u-w,u+w])
  }
+ for(const q of plan.stairs)gap(q,[q.x,q.y],1.91);
+ for(const q of plan.rooms)gap(q,q.at(0,1.97),q.half);
  const spans=[];let start=0;
- for(const u of holes.sort((a,b)=>a-b)){
-  if(u-start>1.93)spans.push([start,u-1.91]);
-  start=u+1.91
+ for(const [left,right] of holes.sort((a,b)=>a[0]-b[0])){
+  if(left>start+.01)spans.push([start,left]);
+  start=Math.max(right,start)
  }
  if(length>start+.01)spans.push([start,length]);
  return spans
-}
-function classroomGap(plan,x,y,X,Y,b){
- if(!plan.classroom)return false;
- const [s,t]=hallCoords(plan,x,y),[S,T]=hallCoords(plan,X,Y);
- if(Math.abs(t+1.97)>.015||Math.abs(T+1.97)>.015||Math.min(s,S)>-.96||Math.max(s,S)<.96)return false;
- const half=Math.abs(S-s)/2,center=-(s+S)*.5*Math.sign(S-s);
- for(const [lo,hi] of [[-half,center-.96],[center+.96,half]]){
-  const w=hi-lo,u=(lo+hi)*.5;
-  part(b,0xf3f1e8,u,1.78,-.105,w,3.56,.21);
-  part(b,0xcbdbd9,u,.55,.014,w,1.1,.03);
-  part(b,0x176377,u,1.14,.03,w,.046,.03)
- }
- part(b,0xf3f1e8,center,3.06,-.08,1.92,1,.23);
- for(const u of [-.96,.96])part(b,0x405765,center+u,1.29,-.08,.092,2.58,.28);
- part(b,0x405765,center,2.56,-.08,2,.09,.28);
- return true
 }
 function showStorey(n){
  const h=hall;
@@ -5279,19 +5229,6 @@ function storeySpace(h,x,y,camera=false){
   if(s<=0&&h.floor>=h.count||s>0&&h.floor===1)return false
  }
  if(h.library)return librarySpace(h,x,y,camera);
-}
-function classroomSpace(h,x,y,camera=false){
- const [s,t]=hallCoords(h,x,y),depth=h.classroom.depth;
- if(Math.abs(s)<3.78&&t< -1.44){
-  const z=-t;
-  if(z<2.53)return Math.abs(s)<.61;
-  if(z>=depth-.42||Math.abs(s)>3.2)return false;
-  if(!camera&&Math.abs(s)>.60)for(let d=3.34;d<depth-1.15;d+=1.28){
-   if(z>d-.84&&z<d+.54)return false
-  }
-  return true
- }
- return undefined
 }
 function advanceStair(){
  const h=hall;if(!h?.stair)return;
@@ -5374,8 +5311,7 @@ function overlapsSchool(h,o){
   if(room((X+x)/2,(Y+y)/2,Math.atan2(y-Y,X-x),Math.hypot(X-x,Y-y)/2,1.92))return true
  }
  for(const s of h.stairs)if(room(...s.at(0,2.5),s.a,1.84,2.5))return true;
- const c=h.classroom;
- return c&&room(...c.at(0,-(c.depth+1.97)/2),c.a,3.59,(c.depth-1.97)/2)
+ return h.rooms.some(q=>room(...q.at(0,(q.depth+1.97)/2),q.a,q.half,(q.depth-1.97)/2))
 }
 // Keep structural plans available to AI on every floor. The surveyed exterior
 // has its own roofs, courtyard gaps, walkways and solid pillars.
@@ -5419,7 +5355,7 @@ function syncEleven(){
 }
 function wingSpace(h,x,y,floor,camera=false,bot=false){
  const r=camera?.14:.31;
- if(h.structure.blocked(x,y,r)||!Eleven.partitionClear(h,x,y,r))return false;
+ if(h.structure.blocked(x,y,r)||!Eleven.partitionClear(h,x,y,r)||roomSpace(h.rooms,x,y,r)===false)return false;
  const step=canStep(h,x,y,camera);
  if(step!==undefined)return !bot&&step;
  if(h.track&&stairAt(h,px,py)?.t>.03)return false;
@@ -5440,7 +5376,8 @@ function buildWingLevel(h,floor){
   origin(...p);actorRoot.scale.y=k;actorRoot.updateMatrix()
  }
  for(const s of h.stairs)makeStair(s,level,floor,h.count,stairOrigin,box,labelSign,tube,true);
- Eleven.furnish(h,floor,level,origin,box,labelSign);
+ furnishRooms(h,floor,level,h.rise-.24,origin,box,labelSign);
+ Eleven.aisle(h,level,origin,box);
  tube.finish();finishBankBatch(b);
  h.levels.push({path:h.path,labels:scene.children.slice(start).filter(o=>!o.isInstancedMesh)})
 }
@@ -5475,9 +5412,9 @@ function buildHallStorey(plan,floor){
  }
  const start=scene.children.length;
  const mat=scanned(new T.MeshStandardMaterial({roughness:.68,emissive:0x393734}));
- const b=batch(new T.BoxGeometry(),2600,mat),panes=batch(new T.BoxGeometry(),350,new T.MeshStandardMaterial({roughness:.27,metalness:.29,envMap:study.polished,envMapIntensity:.39}));
+ const b=batch(new T.BoxGeometry(),Math.max(2600,plan.rooms.length*250+800),mat),panes=batch(new T.BoxGeometry(),350,new T.MeshStandardMaterial({roughness:.27,metalness:.29,envMap:study.polished,envMapIntensity:.39}));
  const box=(c,...p)=>part(b,c,...p);
- const white=0xf3f1e8,trim=0x495762,oak=0x9f6446,blue=0x176377;
+ const white=0xf3f1e8,trim=0x495762,blue=0x176377;
  const edges=[[],[]];
  // Miter both edges of a bent corridor; keep the corners open.
  for(let i=0;i<path.length;i++){
@@ -5494,8 +5431,15 @@ function buildHallStorey(plan,floor){
  const tube=railBatch(224);
  for(const s of plan.stairs)makeStair(s,level,floor,plan.count,origin,box,labelSign,tube,true);
  tube.finish();
- addClassroom(plan,floor,b,level);
- let num=0;
+ furnishRooms(plan,floor,level,hallRise-.39,origin,box,labelSign);
+ for(let i=1;i<path.length;i++){
+  const [x,y]=path[i-1],[X,Y]=path[i],len=Math.hypot(X-x,Y-y);
+  origin(x,y,Math.atan2(y-Y,X-x),level);
+  for(let u=1.6;u<len;u+=4.25){
+   box(0x979c99,u,3.495,0,.49,.082,1.63);
+   box(0xfffbe4,u,3.442,0,.417,.037,1.47)
+  }
+ }
  for(let j=0;j<outline.length;j++){
   const [x,y]=outline[j],[X,Y]=outline[(j+1)%outline.length],len=Math.hypot(X-x,Y-y);
   origin((x+X)/2,(y+Y)/2,Math.atan2(y-Y,X-x),level);
@@ -5505,7 +5449,7 @@ function buildHallStorey(plan,floor){
    const [u,v]=fromSite(x,y,a,left,0),[U,V]=fromSite(x,y,a,right,0);
    const len=right-left;
    origin(cx,cy,a,level);
-   if(classroomGap(plan,u,v,U,V,b)||gap89(row,floor,u,v,U,V,b))continue;
+   if(gap89(row,floor,u,v,U,V,b))continue;
   if(exits&&(j+1)%path.length===0){
    for(const s of [-1,1])box(white,s*1.63,1.4,0,.67,2.8,.22);
    box(white,0,3.18,0,len,.82,.23);
@@ -5529,25 +5473,13 @@ function buildHallStorey(plan,floor){
    continue
   }
   if(len<4.65)continue;
-  const count=Math.max(1,Math.round(len/6.5)),span=len/count;
+  const count=Math.max(1,Math.round(len/4.8)),span=len/count;
   for(let k=0;k<count;k++){
    const u=(k+.5)*span-len/2;
-   box(trim,u-1.36,1.22,.064,1.36,2.44,.111);
-   box(oak,u-1.36,1.174,.126,1.22,2.348,.04);
-   part(panes,0x416474,u-1.59,1.707,.157,.405,.862,.041);
-   box(0xe4c387,u-.92,1.06,.21,.207,.042,.093);
-   box(blue,u-.28,1.71,.065,.62,.281,.062);
-   num++;if(k===0)labelSign(String(100*floor+num+1),u-.28,1.71,.107,.484,.208,'#ffffff');
-   box(trim,u+.99,1.936,.064,1.82,1.44,.094);
-   for(let s of [-1,1])part(panes,0x587681,u+.99+s*.442,1.94,.117,.817,1.308,.03);
-   box(white,u+.99,1.203,.126,1.98,.089,.248);
-   box(white,u,3.42,.153,span,.22,.31);
-   // Keep floor trim and ceiling lights clear of the stairwell opening.
-   if(j<path.length-1){
-    box(0x979c99,u,3.495,1.97,.49,.082,1.63);
-    box(0xfffbe4,u,3.442,1.97,.417,.037,1.47);
-    for(let t=0;t<5;t++)box(0xa89f90,u+t*span/5,.004,1.97,.009,.007,3.93)
-   }
+   box(trim,u,1.936,.064,1.82,1.44,.094);
+   for(const s of [-1,1])part(panes,0x587681,u+s*.442,1.94,.117,.817,1.308,.03);
+   box(white,u,1.203,.126,1.98,.089,.248);
+   box(white,u,3.42,.153,span,.22,.31)
   }
  }
  }
@@ -6294,7 +6226,7 @@ function cameraSpace89(x,y){
  if(!schoolSpace(hall,x,y,hall.floor,.14))return false;
  if(pastDormEnd(x,y,.14))return false;
  if(hall.stair){const ok=storeySpace(hall,x,y,true);if(ok!==undefined)return ok}
- if(hall.classroom){const ok=classroomSpace(hall,x,y,true);if(ok!==undefined)return ok}
+ if(hall.rooms){const ok=roomSpace(hall.rooms,x,y,.14);if(ok!==undefined)return ok}
  const step=canStep(hall,x,y,true);if(step!==undefined)return step;
  if(hallDistance(x,y,hall.path)<=1.52)return true;
  if(hall.floor!==1)return false;
@@ -9848,8 +9780,8 @@ const challenges=makeModes({
     return {stairs:model.stairs,walk(x,y,floor=1){
      if(model.eleven)return wingSpace(model,x,y,floor,false,true);
      if(!schoolSpace(model,x,y,floor,.31))return false;
-     if(model.classroom){
-      const result=classroomSpace(model,x,y);
+     if(model.rooms){
+      const result=roomSpace(model.rooms,x,y,.31);
       if(result!==undefined)return result
      }
      return hallDistance(x,y,path)<1.43

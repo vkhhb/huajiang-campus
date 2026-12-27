@@ -19,7 +19,7 @@ function surface(geometry){
  }
 }
 function posts(plan,distance,gate){
- const {path,stairs,classroom}=plan,posts=[];
+ const {path,stairs,rooms}=plan,posts=[];
  for(let i=1;i<path.length;i++){
   const [x,y]=path[i-1],[X,Y]=path[i],len=Math.hypot(X-x,Y-y);
   if(len<5)continue;
@@ -28,7 +28,7 @@ function posts(plan,distance,gate){
    const u=len*(j+.5)/n,a=x+c*u+s*t,b=y-s*u+c*t;
    if(distance(a,b,path)<1.53||gate(a,b))continue;
    if(stairs.some(q=>Math.hypot(a-q.x,b-q.y)<3.3))continue;
-   if(classroom&&Math.hypot(a-classroom.x,b-classroom.y)<3.45)continue;
+   if(rooms.some(q=>Math.hypot(a-q.x,b-q.y)<2.6))continue;
    if(posts.some(q=>Math.hypot(a-q.x,b-q.y)<1))continue;
    posts.push({x:a,y:b,c,s})
   }
